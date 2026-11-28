@@ -4,7 +4,6 @@ import com.wgt.imt.architecture.business.clients.model.Client;
 import com.wgt.imt.architecture.infrastructures.bdd.clients.repositories.ClientRepository;
 import com.wgt.imt.architecture.infrastructures.bdd.clients.repositories.entities.ClientEntity;
 import com.wgt.imt.architecture.infrastructures.bdd.clients.repositories.mappers.ClientBddMapper;
-import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -95,9 +94,5 @@ public class ClientsBddService {
         Optional.ofNullable(identifier)
                 .map(UUID::toString)
                 .ifPresent(this.repository::deleteById);
-    }
-
-    public Collection<Object> getAllByVehicule(@NotNull(message = "L'identifiant du véhicule ne peut pas être nul") UUID vehiculeIdentifier) {
-        return null;
     }
 }

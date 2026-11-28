@@ -21,6 +21,8 @@ public class ContratDatesValidatorStep extends AbstractValidatorStep<Contrat> {
         if (toValidate.getStartDate().isBefore(today)) {
             throw new ConstraintValidationException(String.format("La date de début %s ne peut pas être dans le passé", toValidate.getStartDate()));
         }
-        //  endDate < startDate →  ConstraintValidationException
+        if (toValidate.getEndDate().isBefore(toValidate.getStartDate())) {
+            throw new ConstraintValidationException(String.format("La date de fin %s ne peut pas être avant la date de début %s", toValidate.getEndDate(), toValidate.getStartDate()));
+        }
     }
 }
