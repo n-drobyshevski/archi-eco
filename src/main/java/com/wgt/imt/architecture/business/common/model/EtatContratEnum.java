@@ -68,4 +68,19 @@ public enum EtatContratEnum {
             return Optional.empty();
         }
     }
+
+    /**
+     * Indique si un contrat dans cet état peut passer dans l'état cible
+     *
+     * @param cible l'état visé
+     * @return true si la transition est autorisée, false sinon
+     */
+    public boolean peutPasserA(final EtatContratEnum cible) {
+        return switch (this) {
+            case EN_ATTENTE -> cible == EN_COURS || cible == ANNULE;
+            case EN_COURS -> cible == TERMINE || cible == EN_RETARD;
+            case EN_RETARD -> cible == TERMINE;
+            default -> false;   // TERMINE, ANNULE, INCONNU : états finaux
+        };
+    }
 }
