@@ -1,9 +1,8 @@
-package com.wgt.imt.architecture.business.contrats;
+package com.wgt.imt.architecture.business.contrats.validators;
 
 import com.wgt.imt.architecture.business.common.exception.ConflictValidationException;
 import com.wgt.imt.architecture.business.common.exception.NotFoundValidationException;
 import com.wgt.imt.architecture.business.common.model.EtatContratEnum;
-import com.wgt.imt.architecture.business.contrats.validators.ContratTransitionEtatValidatorStep;
 import com.wgt.imt.architecture.business.contrats.model.Contrat;
 import com.wgt.imt.architecture.infrastructures.bdd.contrats.ContratsBddService;
 import org.junit.jupiter.api.BeforeEach;

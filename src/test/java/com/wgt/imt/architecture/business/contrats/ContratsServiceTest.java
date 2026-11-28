@@ -1,0 +1,120 @@
+package com.wgt.imt.architecture.business.contrats;
+
+import com.wgt.imt.architecture.business.common.model.EtatContratEnum;
+import com.wgt.imt.architecture.business.contrats.model.Contrat;
+import com.wgt.imt.architecture.infrastructures.bdd.contrats.ContratsBddService;
+import com.wgt.imt.architecture.infrastructures.configurations.ClockConfiguration;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+@ExtendWith(MockitoExtension.class)
+@DisplayName("ContratsService")
+class ContratsServiceTest {
+
+    @Mock
+    private ContratsBddService contratsBddService;
+
+    private final Clock clock = Clock.fixed(Instant.parse("2026-12-08T10:00:00Z"), ClockConfiguration.ZONE);
+
+    private ContratsService contratsService;
+    private Contrat contrat;
+
+    @BeforeEach
+    void setUp() {
+        contratsService = new ContratsService(contratsBddService, clock);
+        contrat = Contrat.builder()
+                .clientIdentifier(UUID.randomUUID())
+                .vehiculeIdentifier(UUID.randomUUID())
+                .startDate(LocalDate.of(2026, 12, 1))
+                .endDate(LocalDate.of(2026, 12, 8))
+                .build();
+    }
+
+    /**
+     * Récupère le contrat transmis à la couche BDD lors de la sauvegarde.
+     */
+    private Contrat contratSauvegarde() {
+        ArgumentCaptor<Contrat> captor = ArgumentCaptor.forClass(Contrat.class);
+        verify(contratsBddService).save(captor.capture());
+        return captor.getValue();
+    }
+
+    @Test
+    @DisplayName("Devrait retourner tous les contrats")
+    void shouldReturnAllContrats() {
+        when(contratsBddService.getAll()).thenReturn(List.of(contrat));
+        assertEquals(1, contratsService.getAll().size());
+    }
+
+    @Test
+    @DisplayName("Devrait retourner un contrat par son identifiant")
+    void shouldReturnOneContrat() {
+        when(contratsBddService.get(contrat.getIdentifier())).thenReturn(Optional.of(contrat));
+        assertEquals(Optional.of(contrat), contratsService.getOne(contrat.getIdentifier()));
+    }
+
+    @Test
+    @DisplayName("Devrait enregistrer un nouveau contrat")
+    void shouldCreateContrat() {
+        when(contratsBddService.save(contrat)).thenReturn(contrat);
+        assertEquals(contrat, contratsService.create(contrat));
+    }
+
+    @Test
+    @DisplayName("Devrait passer le contrat en cours au démarrage")
+    void shouldSetEnCoursWhenStarting() {
+        when(contratsBddService.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        contratsService.demarrer(contrat);
+
+        assertEquals(EtatContratEnum.EN_COURS, contratSauvegarde().getEtat());
+    }
+
+    @Test
+    @DisplayName("Devrait passer le contrat terminé avec la date de retour du jour")
+    void shouldSetTermineAndReturnDateWhenFinishing() {
+        when(contratsBddService.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        contratsService.terminer(contrat);
+
+        Contrat sauvegarde = contratSauvegarde();
+        assertEquals(EtatContratEnum.TERMINE, sauvegarde.getEtat());
+        assertEquals(LocalDate.of(2026, 12, 8), sauvegarde.getReturnDate());
+    }
+
+    @Test
+    @DisplayName("Devrait passer le contrat annulé")
+    void shouldSetAnnuleWhenCancelling() {
+        when(contratsBddService.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        contratsService.annuler(contrat);
+
+        assertEquals(EtatContratEnum.ANNULE, contratSauvegarde().getEtat());
+    }
+
+    @Test
+    @DisplayName("Devrait garder le même identifiant lors d'un changement d'état")
+    void shouldKeepIdentifierWhenChangingEtat() {
+        when(contratsBddService.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        contratsService.demarrer(contrat);
+
+        assertEquals(contrat.getIdentifier(), contratSauvegarde().getIdentifier());
+    }
+}
