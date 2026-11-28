@@ -19,7 +19,7 @@ import java.util.stream.Collectors;
  * Expose les endpoints HTTP pour les opérations CRUD sur les clients.
  * Point d'entrée : /api/imt/v1/clients
  *
- * @author Emmanuel WAGUET
+ *
  * @version 1.0
  */
 @RestController

@@ -80,4 +80,33 @@ class EtatContratEnumTest {
             assertFalse(EtatContratEnum.ACCEPTABLE_VALUES.contains("INCONNU"));
         }
     }
+
+    @Nested
+    @DisplayName("peutPasserA(EtatContratEnum)")
+    class PeutPasserA {
+
+        @Test
+        @DisplayName("Devrait autoriser les transitions du cycle de vie")
+        void shouldAllowLifecycleTransitions() {
+            assertTrue(EtatContratEnum.EN_ATTENTE.peutPasserA(EtatContratEnum.EN_COURS));
+            assertTrue(EtatContratEnum.EN_ATTENTE.peutPasserA(EtatContratEnum.ANNULE));
+            assertTrue(EtatContratEnum.EN_COURS.peutPasserA(EtatContratEnum.TERMINE));
+            assertTrue(EtatContratEnum.EN_COURS.peutPasserA(EtatContratEnum.EN_RETARD));
+            assertTrue(EtatContratEnum.EN_RETARD.peutPasserA(EtatContratEnum.TERMINE));
+        }
+
+        @Test
+        @DisplayName("Devrait refuser de sortir d'un état final")
+        void shouldRefuseLeavingFinalState() {
+            assertFalse(EtatContratEnum.TERMINE.peutPasserA(EtatContratEnum.EN_COURS));
+            assertFalse(EtatContratEnum.ANNULE.peutPasserA(EtatContratEnum.EN_COURS));
+        }
+
+        @Test
+        @DisplayName("Devrait refuser les sauts d'étape")
+        void shouldRefuseSkippingSteps() {
+            assertFalse(EtatContratEnum.EN_ATTENTE.peutPasserA(EtatContratEnum.TERMINE));
+            assertFalse(EtatContratEnum.EN_RETARD.peutPasserA(EtatContratEnum.EN_COURS));
+        }
+    }
 }
