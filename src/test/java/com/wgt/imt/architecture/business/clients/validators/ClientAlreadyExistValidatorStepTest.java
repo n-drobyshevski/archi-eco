@@ -160,5 +160,21 @@ class ClientAlreadyExistValidatorStepTest {
             // When & Then
             assertDoesNotThrow(() -> validator.check(newClient));
         }
+
+        @Test
+        @DisplayName("Devrait ignorer le client lui-même lors d'une mise à jour")
+        void shouldIgnoreTheClientItself() {
+            // Given
+            Client client = Client.builder()
+                    .lastname("Dupont")
+                    .firstname("Jean")
+                    .birthdate(LocalDate.of(1990, 5, 12))
+                    .build();
+
+            when(clientsBddService.getAll()).thenReturn(Collections.singletonList(client));
+
+            // When & Then
+            assertDoesNotThrow(() -> validator.check(client));
+        }
     }
 }
