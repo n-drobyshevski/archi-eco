@@ -1,0 +1,124 @@
+### 1. Créer un client
+< {%
+    const jour = (n) => {
+        const d = new Date();
+        d.setDate(d.getDate() + n);
+        return d.toISOString().slice(0, 10);
+    };
+    client.global.set("aujourdhui", jour(0));
+    client.global.set("dans2", jour(2));
+    client.global.set("dans3", jour(3));
+    client.global.set("dans5", jour(5));
+    client.global.set("dans10", jour(10));
+    client.global.set("hier", jour(-1));
+    const uuid = "xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx".replace(/x/g, () => Math.floor(Math.random() * 16).toString(16));
+    client.global.set("vehicule", uuid);
+%}
+POST http://localhost:8080/api/imt/v1/clients
+Content-Type: application/json
+
+{
+  "lastname": "Martin",
+  "firstname": "Julie",
+  "birthdate": "1999-05-12",
+  "licenseNumber": "LIC{{$timestamp}}",
+  "address": {
+    "street": "1 rue de la Paix",
+    "zipCode": "59000",
+    "city": "Lille",
+    "country": "France"
+  }
+}
+
+> {% client.global.set("client", response.body.identifier); %}
+
+### 2. Créer un contrat qui commence aujourd'hui (201, EN_ATTENTE)
+POST http://localhost:8080/api/imt/v1/contrats
+Content-Type: application/json
+
+{
+  "clientIdentifier": "{{client}}",
+  "vehiculeIdentifier": "{{vehicule}}",
+  "startDate": "{{aujourdhui}}",
+  "endDate": "{{dans3}}"
+}
+
+> {% client.global.set("contrat", response.body.identifier); %}
+
+### 3. Même véhicule sur une période qui chevauche (409)
+POST http://localhost:8080/api/imt/v1/contrats
+Content-Type: application/json
+
+{
+  "clientIdentifier": "{{client}}",
+  "vehiculeIdentifier": "{{vehicule}}",
+  "startDate": "{{dans2}}",
+  "endDate": "{{dans5}}"
+}
+
+### 4. Date de fin avant la date de début (400)
+POST http://localhost:8080/api/imt/v1/contrats
+Content-Type: application/json
+
+{
+  "clientIdentifier": "{{client}}",
+  "vehiculeIdentifier": "{{vehicule}}",
+  "startDate": "{{dans5}}",
+  "endDate": "{{dans2}}"
+}
+
+### 5. Date de début dans le passé (400)
+POST http://localhost:8080/api/imt/v1/contrats
+Content-Type: application/json
+
+{
+  "clientIdentifier": "{{client}}",
+  "vehiculeIdentifier": "{{vehicule}}",
+  "startDate": "{{hier}}",
+  "endDate": "{{dans2}}"
+}
+
+### 6. Client inconnu (404)
+POST http://localhost:8080/api/imt/v1/contrats
+Content-Type: application/json
+
+{
+  "clientIdentifier": "{{$random.uuid}}",
+  "vehiculeIdentifier": "{{$random.uuid}}",
+  "startDate": "{{aujourdhui}}",
+  "endDate": "{{dans3}}"
+}
+
+### 7. Démarrer le contrat (200, EN_COURS)
+POST http://localhost:8080/api/imt/v1/contrats/{{contrat}}/demarrer
+
+### 8. Annuler un contrat déjà en cours, transition refusée (409)
+POST http://localhost:8080/api/imt/v1/contrats/{{contrat}}/annuler
+
+### 9. Terminer le contrat (200, TERMINE, returnDate du jour)
+POST http://localhost:8080/api/imt/v1/contrats/{{contrat}}/terminer
+
+### 10. Le véhicule est libre de nouveau, la même période passe (201)
+POST http://localhost:8080/api/imt/v1/contrats
+Content-Type: application/json
+
+{
+  "clientIdentifier": "{{client}}",
+  "vehiculeIdentifier": "{{vehicule}}",
+  "startDate": "{{dans2}}",
+  "endDate": "{{dans5}}"
+}
+
+> {% client.global.set("futur", response.body.identifier); %}
+
+### 11. Démarrer avant la date de début (409)
+POST http://localhost:8080/api/imt/v1/contrats/{{futur}}/demarrer
+
+### 12. Annuler un contrat en attente (200, ANNULE)
+POST http://localhost:8080/api/imt/v1/contrats/{{futur}}/annuler
+
+### 13. Contrat inexistant (404)
+GET http://localhost:8080/api/imt/v1/contrats/{{$random.uuid}}
+
+### 14. Voir tous les contrats
+GET http://localhost:8080/api/imt/v1/contrats
