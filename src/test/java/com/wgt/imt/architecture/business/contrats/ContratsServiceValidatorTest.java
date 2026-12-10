@@ -4,9 +4,12 @@ import com.wgt.imt.architecture.business.common.exception.ConflictValidationExce
 import com.wgt.imt.architecture.business.common.exception.ConstraintValidationException;
 import com.wgt.imt.architecture.business.common.exception.NotFoundValidationException;
 import com.wgt.imt.architecture.business.common.model.EtatContratEnum;
+import com.wgt.imt.architecture.business.common.model.EtatVehiculeEnum;
 import com.wgt.imt.architecture.business.contrats.model.Contrat;
+import com.wgt.imt.architecture.business.vehicules.model.Vehicule;
 import com.wgt.imt.architecture.infrastructures.bdd.clients.ClientsBddService;
 import com.wgt.imt.architecture.infrastructures.bdd.contrats.ContratsBddService;
+import com.wgt.imt.architecture.infrastructures.bdd.vehicules.VehiculesBddService;
 import com.wgt.imt.architecture.infrastructures.configurations.ClockConfiguration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -37,6 +40,9 @@ class ContratsServiceValidatorTest {
     @Mock
     private ClientsBddService clientsBddService;
 
+    @Mock
+    private VehiculesBddService vehiculesBddService;
+
     private final Clock clock = Clock.fixed(Instant.parse("2026-12-05T10:00:00Z"), ClockConfiguration.ZONE);
 
     private ContratsServiceValidator contratsService;
@@ -44,13 +50,24 @@ class ContratsServiceValidatorTest {
 
     @BeforeEach
     void setUp() {
-        contratsService = new ContratsServiceValidator(contratsBddService, clientsBddService, clock);
+        contratsService = new ContratsServiceValidator(contratsBddService, clientsBddService, vehiculesBddService, clock);
         contrat = Contrat.builder()
                 .clientIdentifier(UUID.randomUUID())
                 .vehiculeIdentifier(UUID.randomUUID())
                 .startDate(LocalDate.of(2026, 12, 5))
                 .endDate(LocalDate.of(2026, 12, 10))
                 .build();
+    }
+
+    private void vehiculeEnEtat(final EtatVehiculeEnum etat) {
+        when(vehiculesBddService.get(contrat.getVehiculeIdentifier()))
+                .thenReturn(Optional.of(Vehicule.builder().etat(etat).build()));
+    }
+
+    private void clientEtVehiculeExistent(final EtatVehiculeEnum etat) {
+        when(clientsBddService.exist(contrat.getClientIdentifier())).thenReturn(true);
+        when(vehiculesBddService.exist(contrat.getVehiculeIdentifier())).thenReturn(true);
+        vehiculeEnEtat(etat);
     }
 
     @Nested
@@ -61,7 +78,7 @@ class ContratsServiceValidatorTest {
         @DisplayName("Devrait valider et enregistrer un nouveau contrat")
         void shouldValidateAndCreateContrat() {
             // Given
-            when(clientsBddService.exist(contrat.getClientIdentifier())).thenReturn(true);
+            clientEtVehiculeExistent(EtatVehiculeEnum.DISPONIBLE);
             when(contratsBddService.getAllByVehicule(contrat.getVehiculeIdentifier())).thenReturn(Collections.emptySet());
             when(contratsBddService.save(contrat)).thenReturn(contrat);
 
@@ -97,8 +114,31 @@ class ContratsServiceValidatorTest {
         void shouldRejectOverlappingContrat() {
             // Given
             Contrat existant = contrat.toBuilder().identifier(UUID.randomUUID()).build();
-            when(clientsBddService.exist(contrat.getClientIdentifier())).thenReturn(true);
+            clientEtVehiculeExistent(EtatVehiculeEnum.DISPONIBLE);
             when(contratsBddService.getAllByVehicule(contrat.getVehiculeIdentifier())).thenReturn(Collections.singleton(existant));
+
+            // When & Then
+            assertThrows(ConflictValidationException.class, () -> contratsService.create(contrat));
+            verify(contratsBddService, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("Ne devrait pas enregistrer un contrat dont le véhicule n'existe pas")
+        void shouldRejectContratWithUnknownVehicule() {
+            // Given
+            when(clientsBddService.exist(contrat.getClientIdentifier())).thenReturn(true);
+            when(vehiculesBddService.exist(contrat.getVehiculeIdentifier())).thenReturn(false);
+
+            // When & Then
+            assertThrows(NotFoundValidationException.class, () -> contratsService.create(contrat));
+            verify(contratsBddService, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("Ne devrait pas enregistrer un contrat sur un véhicule en panne")
+        void shouldRejectContratOnBrokenVehicule() {
+            // Given
+            clientEtVehiculeExistent(EtatVehiculeEnum.EN_PANNE);
 
             // When & Then
             assertThrows(ConflictValidationException.class, () -> contratsService.create(contrat));
@@ -115,6 +155,7 @@ class ContratsServiceValidatorTest {
         void shouldStartContrat() {
             // Given
             when(contratsBddService.get(contrat.getIdentifier())).thenReturn(Optional.of(contrat));
+            vehiculeEnEtat(EtatVehiculeEnum.DISPONIBLE);
             when(contratsBddService.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
             // When
@@ -145,6 +186,18 @@ class ContratsServiceValidatorTest {
 
             // When & Then
             assertThrows(ConflictValidationException.class, () -> contratsService.demarrer(termine));
+            verify(contratsBddService, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("Ne devrait pas démarrer un contrat si le véhicule est encore loué")
+        void shouldRejectStartWhenVehiculeIsNotAvailable() {
+            // Given
+            when(contratsBddService.get(contrat.getIdentifier())).thenReturn(Optional.of(contrat));
+            vehiculeEnEtat(EtatVehiculeEnum.EN_LOCATION);
+
+            // When & Then
+            assertThrows(ConflictValidationException.class, () -> contratsService.demarrer(contrat));
             verify(contratsBddService, never()).save(any());
         }
     }
