@@ -70,6 +70,13 @@ class ContratsServiceTest {
     }
 
     @Test
+    @DisplayName("Devrait retourner les contrats d'un véhicule")
+    void shouldReturnContratsOfVehicule() {
+        when(contratsBddService.getAllByVehicule(contrat.getVehiculeIdentifier())).thenReturn(List.of(contrat));
+        assertEquals(1, contratsService.getAllByVehicule(contrat.getVehiculeIdentifier()).size());
+    }
+
+    @Test
     @DisplayName("Devrait enregistrer un nouveau contrat")
     void shouldCreateContrat() {
         when(contratsBddService.save(contrat)).thenReturn(contrat);

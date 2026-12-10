@@ -1,6 +1,7 @@
 package com.wgt.imt.architecture.business.contrats;
 
 import com.wgt.imt.architecture.business.common.model.EtatContratEnum;
+import com.wgt.imt.architecture.business.contrats.annotations.EtatContratObserver;
 import com.wgt.imt.architecture.business.contrats.model.Contrat;
 import com.wgt.imt.architecture.infrastructures.bdd.contrats.ContratsBddService;
 import lombok.AllArgsConstructor;
@@ -51,6 +52,17 @@ public class ContratsService {
     }
 
     /**
+     * Récupère tous les contrats d'un véhicule.
+     *
+     * @param vehiculeIdentifier l'identifiant du véhicule
+     * @return une collection des contrats du véhicule
+     */
+    public Collection<Contrat> getAllByVehicule(final UUID vehiculeIdentifier) {
+        log.info("Récupération des contrats du véhicule : {}", vehiculeIdentifier);
+        return Objects.requireNonNullElse(this.service.getAllByVehicule(vehiculeIdentifier), Collections.emptySet());
+    }
+
+    /**
      * Crée un nouveau contrat.
      *
      * @param newContrat le contrat à créer
@@ -67,6 +79,7 @@ public class ContratsService {
      * @param contrat le contrat à démarrer
      * @return le contrat passé en cours
      */
+    @EtatContratObserver(message = "Démarrage du contrat")
     public Contrat demarrer(final Contrat contrat) {
         log.info("Démarrage du contrat : {}", contrat.getIdentifier());
         return this.service.save(contrat.toBuilder()
@@ -80,6 +93,7 @@ public class ContratsService {
      * @param contrat le contrat à terminer
      * @return le contrat terminé, avec sa date de retour
      */
+    @EtatContratObserver(message = "Fin du contrat")
     public Contrat terminer(final Contrat contrat) {
         log.info("Fin du contrat : {}", contrat.getIdentifier());
         return this.service.save(contrat.toBuilder()
@@ -94,6 +108,7 @@ public class ContratsService {
      * @param contrat le contrat à annuler
      * @return le contrat annulé
      */
+    @EtatContratObserver(message = "Annulation du contrat")
     public Contrat annuler(final Contrat contrat) {
         log.info("Annulation du contrat : {}", contrat.getIdentifier());
         return this.service.save(contrat.toBuilder()

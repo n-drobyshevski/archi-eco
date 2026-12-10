@@ -5,6 +5,7 @@ import com.wgt.imt.architecture.business.common.exception.ConstraintValidationEx
 import com.wgt.imt.architecture.business.common.exception.NotFoundValidationException;
 import com.wgt.imt.architecture.business.common.model.EtatContratEnum;
 import com.wgt.imt.architecture.business.common.validators.ConstraintValidatorStep;
+import com.wgt.imt.architecture.business.contrats.annotations.EtatContratObserver;
 import com.wgt.imt.architecture.business.contrats.model.Contrat;
 import com.wgt.imt.architecture.business.contrats.validators.*;
 import com.wgt.imt.architecture.infrastructures.bdd.clients.ClientsBddService;
@@ -77,6 +78,7 @@ public class ContratsServiceValidator extends ContratsService {
      * @throws ConflictValidationException si la transition est interdite ou si la date de début n'est pas atteinte
      */
     @Override
+    @EtatContratObserver(message = "Démarrage du contrat")
     public Contrat demarrer(final Contrat contrat) {
         log.info("Validation du contrat avant démarrage : {}", contrat.getIdentifier());
         final Contrat demande = contrat.toBuilder().etat(EtatContratEnum.EN_COURS).build();
@@ -97,6 +99,7 @@ public class ContratsServiceValidator extends ContratsService {
      * @throws ConflictValidationException si la transition est interdite
      */
     @Override
+    @EtatContratObserver(message = "Fin du contrat")
     public Contrat terminer(final Contrat contrat) {
         log.info("Validation du contrat avant fin : {}", contrat.getIdentifier());
         final Contrat demande = contrat.toBuilder().etat(EtatContratEnum.TERMINE).build();
@@ -116,6 +119,7 @@ public class ContratsServiceValidator extends ContratsService {
      * @throws ConflictValidationException si la transition est interdite
      */
     @Override
+    @EtatContratObserver(message = "Annulation du contrat")
     public Contrat annuler(final Contrat contrat) {
         log.info("Validation du contrat avant annulation : {}", contrat.getIdentifier());
         final Contrat demande = contrat.toBuilder().etat(EtatContratEnum.ANNULE).build();
