@@ -6,6 +6,8 @@ import com.wgt.imt.architecture.infrastructures.bdd.clients.repositories.entitie
 import com.wgt.imt.architecture.infrastructures.bdd.clients.repositories.entities.ClientEntity;
 import com.wgt.imt.architecture.infrastructures.bdd.contrats.repositories.ContratRepository;
 import com.wgt.imt.architecture.infrastructures.bdd.contrats.repositories.entities.ContratEntity;
+import com.wgt.imt.architecture.infrastructures.bdd.vehicules.repositories.VehiculeRepository;
+import com.wgt.imt.architecture.infrastructures.bdd.vehicules.repositories.entities.VehiculeEntity;
 import com.wgt.imt.architecture.infrastructures.configurations.ClockConfiguration;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -63,6 +65,9 @@ class ContratsControllerIntegrationTest {
     private ContratRepository contratRepository;
 
     @Autowired
+    private VehiculeRepository vehiculeRepository;
+
+    @Autowired
     private ObjectMapper objectMapper;
 
     private LocalDate today;
@@ -77,6 +82,8 @@ class ContratsControllerIntegrationTest {
         today = LocalDate.now(ClockConfiguration.ZONE);
         clientRepository.deleteAll();
         contratRepository.deleteAll();
+        vehiculeRepository.deleteAll();
+        vehiculeRepository.save(vehicule("DISPONIBLE"));
         clientRepository.save(ClientEntity.builder()
                 .identifier(CLIENT_ID.toString())
                 .lastname("Martin")
@@ -97,6 +104,20 @@ class ContratsControllerIntegrationTest {
     void cleanDatabase() {
         clientRepository.deleteAll();
         contratRepository.deleteAll();
+        vehiculeRepository.deleteAll();
+    }
+
+    private VehiculeEntity vehicule(final String etat) {
+        return VehiculeEntity.builder()
+                .identifier(VEHICULE_ID.toString())
+                .brand("Renault")
+                .model("Clio")
+                .motorisation("ESSENCE")
+                .color("Bleu")
+                .registration("AB-123-CD")
+                .acquisitionDate(LocalDate.of(2024, 3, 1))
+                .etat(etat)
+                .build();
     }
 
     private ContratEntity contrat(final UUID identifier, final LocalDate startDate, final LocalDate endDate, final String etat) {
@@ -168,6 +189,30 @@ class ContratsControllerIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body(UUID.randomUUID(), today.plusDays(10), today.plusDays(12))))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("Devrait refuser un contrat dont le véhicule n'existe pas")
+    void shouldRejectContratWithUnknownVehicule() throws Exception {
+        mockMvc.perform(post(CONTRATS_URL)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"clientIdentifier":"%s","vehiculeIdentifier":"%s","startDate":"%s","endDate":"%s"}
+                                """.formatted(CLIENT_ID, UUID.randomUUID(), today.plusDays(10), today.plusDays(12))))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("Devrait refuser un contrat sur un véhicule en panne")
+    void shouldRejectContratOnBrokenVehicule() throws Exception {
+        vehiculeRepository.save(vehicule("EN_PANNE"));
+
+        mockMvc.perform(post(CONTRATS_URL)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body(CLIENT_ID, today.plusDays(10), today.plusDays(12))))
+                .andExpect(status().isConflict());
+
+        assertEquals(1, contratRepository.count());
     }
 
     @Test
