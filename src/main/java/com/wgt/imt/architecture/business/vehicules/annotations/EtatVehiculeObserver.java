@@ -17,12 +17,6 @@ public @interface EtatVehiculeObserver {
     String message();
 
     /**
-     * Expression SpEL donnant le véhicule après modification, par exemple {@code #result}
-     * si la méthode retourne le véhicule ou {@code #p0} pour un argument de type {@code Vehicule}.
-     */
-    String vehiculeExpression() default "#result";
-
-    /**
      * Condition SpEL évaluée après le retour de la méthode. La publication a lieu par défaut.
      */
     String doesPublish() default "true";
