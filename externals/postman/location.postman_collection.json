@@ -426,6 +426,166 @@
 					]
 				}
 			]
+		},
+		{
+			"name": "Véhicules",
+			"item": [
+				{
+					"name": "GetAll",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "http://localhost:8080/api/imt/v1/vehicules",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "8080",
+							"path": [
+								"api",
+								"imt",
+								"v1",
+								"vehicules"
+							]
+						}
+					}
+				},
+				{
+					"name": "GetOne",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "http://localhost:8080/api/imt/v1/vehicules/:idVehicule",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "8080",
+							"path": [
+								"api",
+								"imt",
+								"v1",
+								"vehicules",
+								":idVehicule"
+							],
+							"variable": [
+								{
+									"key": "idVehicule",
+									"value": "20000000-0000-0000-0000-000000000001"
+								}
+							]
+						}
+					}
+				},
+				{
+					"name": "Create",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "http://localhost:8080/api/imt/v1/vehicules",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "8080",
+							"path": [
+								"api",
+								"imt",
+								"v1",
+								"vehicules"
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"brand\": \"Peugeot\",\n  \"model\": \"208\",\n  \"motorisation\": \"DIESEL\",\n  \"color\": \"Rouge\",\n  \"registration\": \"AB-123-CD\",\n  \"acquisitionDate\": \"2023-01-15\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					}
+				},
+				{
+					"name": "ChangerEtat",
+					"request": {
+						"method": "PATCH",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "http://localhost:8080/api/imt/v1/vehicules/:idVehicule/etat",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "8080",
+							"path": [
+								"api",
+								"imt",
+								"v1",
+								"vehicules",
+								":idVehicule",
+								"etat"
+							],
+							"variable": [
+								{
+									"key": "idVehicule",
+									"value": "20000000-0000-0000-0000-000000000001"
+								}
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"etat\": \"EN_PANNE\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					}
+				},
+				{
+					"name": "Delete",
+					"request": {
+						"method": "DELETE",
+						"header": [],
+						"url": {
+							"raw": "http://localhost:8080/api/imt/v1/vehicules/:idVehicule",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "8080",
+							"path": [
+								"api",
+								"imt",
+								"v1",
+								"vehicules",
+								":idVehicule"
+							],
+							"variable": [
+								{
+									"key": "idVehicule",
+									"value": "20000000-0000-0000-0000-000000000001"
+								}
+							]
+						}
+					}
+				}
+			]
 		}
 	]
 }

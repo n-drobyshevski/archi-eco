@@ -5,6 +5,7 @@ import com.wgt.imt.architecture.business.common.exception.ConstraintValidationEx
 import com.wgt.imt.architecture.business.common.exception.NotFoundValidationException;
 import com.wgt.imt.architecture.business.common.model.EtatVehiculeEnum;
 import com.wgt.imt.architecture.business.common.validators.ConstraintValidatorStep;
+import com.wgt.imt.architecture.business.vehicules.annotations.EtatVehiculeObserver;
 import com.wgt.imt.architecture.business.vehicules.model.Vehicule;
 import com.wgt.imt.architecture.business.vehicules.validators.VehiculeAlreadyExistValidatorStep;
 import com.wgt.imt.architecture.business.vehicules.validators.VehiculeEtatValidatorStep;
@@ -73,6 +74,7 @@ public class VehiculesServiceValidator extends VehiculesService {
      * @throws ConflictValidationException   si le changement d'état est interdit
      */
     @Override
+    @EtatVehiculeObserver(message = "Changement d'état du véhicule")
     public Vehicule changerEtat(final Vehicule vehicule, final EtatVehiculeEnum etat) {
         log.info("Validation du changement d'état du véhicule {} vers {}", vehicule.getIdentifier(), etat);
         new VehiculeEtatValidatorStep(this.service)
