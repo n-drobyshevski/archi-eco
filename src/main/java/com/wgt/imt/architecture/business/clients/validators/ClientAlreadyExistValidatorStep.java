@@ -11,7 +11,7 @@ import java.util.Objects;
 
 /**
  * Validateur pour l'unicité d'un client.
- * Vérifie qu'un client avec le même nom, prénom et date de naissance n'existe pas déjà.
+ * Vérifie qu'un autre client avec le même nom, prénom et date de naissance n'existe pas déjà.
  */
 @AllArgsConstructor
 public class ClientAlreadyExistValidatorStep extends AbstractValidatorStep<Client> {
@@ -34,14 +34,15 @@ public class ClientAlreadyExistValidatorStep extends AbstractValidatorStep<Clien
     }
 
     /**
-     * Détermine si deux clients sont identiques (même nom, prénom et date de naissance).
+     * Détermine si deux clients distincts ont la même identité.
      *
      * @param input        le client à vérifier
      * @param alreadySaved le client existant
-     * @return true si les clients ont le même nom, prénom et date de naissance, false sinon
+     * @return true si c'est un doublon, false sinon
      */
     private boolean isSameThing(final Client input, final Client alreadySaved) {
-        return alreadySaved.getLastname().equalsIgnoreCase(input.getLastname())
+        return !alreadySaved.getIdentifier().equals(input.getIdentifier())
+                && alreadySaved.getLastname().equalsIgnoreCase(input.getLastname())
                 && alreadySaved.getFirstname().equalsIgnoreCase(input.getFirstname())
                 && Objects.equals(alreadySaved.getBirthdate(), input.getBirthdate());
     }
