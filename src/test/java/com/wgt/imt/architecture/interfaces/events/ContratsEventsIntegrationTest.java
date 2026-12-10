@@ -5,6 +5,7 @@ import com.wgt.imt.architecture.infrastructures.bdd.contrats.repositories.Contra
 import com.wgt.imt.architecture.infrastructures.bdd.contrats.repositories.entities.ContratEntity;
 import com.wgt.imt.architecture.infrastructures.configurations.ClockConfiguration;
 import com.wgt.imt.architecture.infrastructures.events.vehicules.model.EtatVehiculeEvent;
+import com.wgt.imt.architecture.infrastructures.schedulers.contrats.ContratsRetardScheduler;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -51,6 +52,9 @@ class ContratsEventsIntegrationTest {
     @Autowired
     private ApplicationEventPublisher eventPublisher;
 
+    @Autowired
+    private ContratsRetardScheduler contratsRetardScheduler;
+
     @DynamicPropertySource
     static void configureMongo(DynamicPropertyRegistry registry) {
         registry.add("spring.data.mongodb.uri", MONGO::getReplicaSetUrl);
@@ -73,12 +77,16 @@ class ContratsEventsIntegrationTest {
     }
 
     private ContratEntity contrat(final UUID identifier, final UUID vehiculeIdentifier, final LocalDate startDate, final String etat) {
+        return this.contrat(identifier, vehiculeIdentifier, startDate, startDate.plusDays(3), etat);
+    }
+
+    private ContratEntity contrat(final UUID identifier, final UUID vehiculeIdentifier, final LocalDate startDate, final LocalDate endDate, final String etat) {
         return ContratEntity.builder()
                 .identifier(identifier.toString())
                 .clientIdentifier(UUID.randomUUID().toString())
                 .vehiculeIdentifier(vehiculeIdentifier.toString())
                 .startDate(startDate)
-                .endDate(startDate.plusDays(3))
+                .endDate(endDate)
                 .etat(etat)
                 .build();
     }
@@ -109,5 +117,29 @@ class ContratsEventsIntegrationTest {
 
         // Then
         assertEquals("EN_ATTENTE", etatDe(EN_ATTENTE_ID));
+    }
+
+    @Test
+    @DisplayName("Devrait passer en retard un contrat non rendu et annuler le contrat suivant qu'il bloque")
+    void shouldMarkLateAndCancelBlockedContrat() {
+        // Given
+        final LocalDate today = LocalDate.now(ClockConfiguration.ZONE);
+        final UUID vehicule = UUID.randomUUID();
+        final UUID nonRendu = UUID.randomUUID();
+        final UUID bloque = UUID.randomUUID();
+        final UUID plusTard = UUID.randomUUID();
+        contratRepository.saveAll(List.of(
+                contrat(nonRendu, vehicule, today.minusDays(5), today.minusDays(1), "EN_COURS"),
+                contrat(bloque, vehicule, today, today.plusDays(2), "EN_ATTENTE"),
+                contrat(plusTard, vehicule, today.plusDays(7), today.plusDays(9), "EN_ATTENTE")
+        ));
+
+        // When
+        contratsRetardScheduler.traiterRetards();
+
+        // Then
+        assertEquals("EN_RETARD", etatDe(nonRendu));
+        assertEquals("ANNULE", etatDe(bloque));
+        assertEquals("EN_ATTENTE", etatDe(plusTard));
     }
 }

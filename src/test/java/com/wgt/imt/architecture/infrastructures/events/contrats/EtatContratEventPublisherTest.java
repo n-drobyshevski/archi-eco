@@ -4,7 +4,6 @@ import com.wgt.imt.architecture.business.common.model.EtatContratEnum;
 import com.wgt.imt.architecture.business.contrats.annotations.EtatContratObserver;
 import com.wgt.imt.architecture.business.contrats.model.Contrat;
 import com.wgt.imt.architecture.infrastructures.events.contrats.model.EtatContratEvent;
-import com.wgt.imt.architecture.infrastructures.events.vehicules.EtatContratEventPublisher;
 import org.aspectj.lang.JoinPoint;
 import org.aspectj.lang.reflect.MethodSignature;
 import org.junit.jupiter.api.BeforeEach;

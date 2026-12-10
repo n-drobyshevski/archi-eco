@@ -63,6 +63,50 @@ public class ContratsService {
     }
 
     /**
+     * Récupère tous les contrats dans un état donné.
+     *
+     * @param etat l'état recherché
+     * @return une collection des contrats dans cet état
+     */
+    public Collection<Contrat> getAllByEtat(final EtatContratEnum etat) {
+        log.info("Récupération des contrats dans l'état : {}", etat);
+        return Objects.requireNonNullElse(this.service.getAllByEtat(etat), Collections.emptySet());
+    }
+
+    /**
+     * Récupère les contrats en cours dont la date de fin est dépassée.
+     * Le véhicule n'a pas été rendu à temps : ces contrats doivent passer en retard.
+     *
+     * @return une collection des contrats à déclarer en retard
+     */
+    public Collection<Contrat> getContratsADeclarerEnRetard() {
+        final LocalDate today = LocalDate.now(this.clock);
+        return this.getAllByEtat(EtatContratEnum.EN_COURS)
+                   .stream()
+                   .filter(contrat -> contrat.getEndDate().isBefore(today))
+                   .toList();
+    }
+
+    /**
+     * Récupère les contrats en attente qui ne peuvent pas démarrer à cause d'un retard.
+     * Un contrat est bloqué si un autre contrat de son véhicule est en retard
+     * et que sa propre date de début est atteinte.
+     *
+     * @return une collection des contrats à annuler
+     */
+    public Collection<Contrat> getContratsBloquesParUnRetard() {
+        final LocalDate today = LocalDate.now(this.clock);
+        return this.getAllByEtat(EtatContratEnum.EN_RETARD)
+                   .stream()
+                   .map(Contrat::getVehiculeIdentifier)
+                   .distinct()
+                   .flatMap(vehiculeIdentifier -> this.getAllByVehicule(vehiculeIdentifier).stream())
+                   .filter(contrat -> contrat.getEtat() == EtatContratEnum.EN_ATTENTE)
+                   .filter(contrat -> !contrat.getStartDate().isAfter(today))
+                   .toList();
+    }
+
+    /**
      * Crée un nouveau contrat.
      *
      * @param newContrat le contrat à créer
@@ -99,6 +143,20 @@ public class ContratsService {
         return this.service.save(contrat.toBuilder()
                 .etat(EtatContratEnum.TERMINE)
                 .returnDate(LocalDate.now(this.clock))
+                .build());
+    }
+
+    /**
+     * Passe un contrat en retard : la date de fin est dépassée sans retour du véhicule.
+     *
+     * @param contrat le contrat en retard
+     * @return le contrat passé en retard
+     */
+    @EtatContratObserver(message = "Retard du contrat")
+    public Contrat marquerEnRetard(final Contrat contrat) {
+        log.info("Retard du contrat : {}", contrat.getIdentifier());
+        return this.service.save(contrat.toBuilder()
+                .etat(EtatContratEnum.EN_RETARD)
                 .build());
     }
 
