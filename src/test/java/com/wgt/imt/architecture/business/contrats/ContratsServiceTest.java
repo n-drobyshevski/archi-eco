@@ -124,4 +124,42 @@ class ContratsServiceTest {
 
         assertEquals(contrat.getIdentifier(), contratSauvegarde().getIdentifier());
     }
+
+    @Test
+    @DisplayName("Devrait passer le contrat en retard")
+    void shouldSetEnRetard() {
+        when(contratsBddService.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        contratsService.marquerEnRetard(contrat);
+
+        assertEquals(EtatContratEnum.EN_RETARD, contratSauvegarde().getEtat());
+    }
+
+    @Test
+    @DisplayName("Devrait déclarer en retard seulement les contrats en cours dont la date de fin est dépassée")
+    void shouldFindContratsToMarkLate() {
+        // Given : aujourd'hui est le 8 décembre
+        Contrat finiHier = contrat.toBuilder().identifier(UUID.randomUUID()).etat(EtatContratEnum.EN_COURS).endDate(LocalDate.of(2026, 12, 7)).build();
+        Contrat finitAujourdhui = contrat.toBuilder().identifier(UUID.randomUUID()).etat(EtatContratEnum.EN_COURS).endDate(LocalDate.of(2026, 12, 8)).build();
+        when(contratsBddService.getAllByEtat(EtatContratEnum.EN_COURS)).thenReturn(List.of(finiHier, finitAujourdhui));
+
+        // When & Then
+        assertEquals(List.of(finiHier), List.copyOf(contratsService.getContratsADeclarerEnRetard()));
+    }
+
+    @Test
+    @DisplayName("Devrait trouver les contrats en attente bloqués par un retard sur le même véhicule")
+    void shouldFindContratsBlockedByDelay() {
+        // Given : aujourd'hui est le 8 décembre
+        UUID vehicule = contrat.getVehiculeIdentifier();
+        Contrat enRetard = contrat.toBuilder().identifier(UUID.randomUUID()).etat(EtatContratEnum.EN_RETARD).build();
+        Contrat commenceAujourdhui = contrat.toBuilder().identifier(UUID.randomUUID()).startDate(LocalDate.of(2026, 12, 8)).endDate(LocalDate.of(2026, 12, 12)).build();
+        Contrat commencePlusTard = contrat.toBuilder().identifier(UUID.randomUUID()).startDate(LocalDate.of(2026, 12, 10)).endDate(LocalDate.of(2026, 12, 12)).build();
+        Contrat dejaAnnule = commenceAujourdhui.toBuilder().identifier(UUID.randomUUID()).etat(EtatContratEnum.ANNULE).build();
+        when(contratsBddService.getAllByEtat(EtatContratEnum.EN_RETARD)).thenReturn(List.of(enRetard));
+        when(contratsBddService.getAllByVehicule(vehicule)).thenReturn(List.of(enRetard, commenceAujourdhui, commencePlusTard, dejaAnnule));
+
+        // When & Then
+        assertEquals(List.of(commenceAujourdhui), List.copyOf(contratsService.getContratsBloquesParUnRetard()));
+    }
 }
