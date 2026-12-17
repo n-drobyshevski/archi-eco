@@ -54,6 +54,14 @@
   ol li.courante { margin: 6px 0; }
   ol li.courante button { margin-top: 6px; }
   .change td, .change .vehicule { background: #f2f2f2; }
+  button:disabled { opacity: 0.5; cursor: default; }
+  button:disabled:hover { border-color: #bbb; }
+  body.occupe, body.occupe * { cursor: progress; }
+  #statut { min-height: 21px; padding: 6px 0 0; color: #555; }
+  #statut.erreur { color: #222; font-weight: 700; }
+  .points::after { content: ""; animation: points 1.2s steps(4, end) infinite; }
+  @keyframes points { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }
+  @media (prefers-reduced-motion: reduce) { .points::after { animation: none; content: "..."; } }
 </style>
 </head>
 <body>
@@ -67,12 +75,13 @@
       <a href="swagger-ui.html">Swagger</a>
     </div>
   </header>
+  <p id="statut" role="status" aria-live="polite"></p>
 
-  <div class="colonnes">
+  <div class="colonnes" style="padding-top: 8px">
     <main>
       <section>
         <h2>Planning</h2>
-        <div class="defile"><div class="planning" id="planning"></div></div>
+        <div class="defile"><div class="planning" id="planning"><p class="vide">Chargement du planning…</p></div></div>
       </section>
 
       <section>
@@ -80,7 +89,7 @@
         <div class="defile">
           <table style="min-width: 600px">
             <thead><tr><th style="width: 26%">Véhicule</th><th style="width: 22%">Client</th><th style="width: 18%">Période</th><th style="width: 14%">État</th><th style="width: 20%"></th></tr></thead>
-            <tbody id="contrats"></tbody>
+            <tbody id="contrats"><tr><td colspan="5" class="muted">Chargement des contrats…</td></tr></tbody>
           </table>
         </div>
       </section>
@@ -216,6 +225,7 @@ async function chargerHorloge() {
 
 async function charger() {
   const [c, v, k] = await Promise.all([api("GET", "clients", null, false), api("GET", "vehicules", null, false), api("GET", "contrats", null, false)]);
+  if ([c, v, k].some((r) => r.status !== 200)) throw new Error("API indisponible");
   data.clients = c.data || [];
   data.vehicules = (v.data || []).sort((a, b) => a.brand.localeCompare(b.brand));
   data.contrats = (k.data || []).sort((a, b) => nomVehicule(a.vehiculeIdentifier).localeCompare(nomVehicule(b.vehiculeIdentifier)) || a.startDate.localeCompare(b.startDate));
@@ -230,14 +240,36 @@ function photo() {
 
 // Après une action : relit l'état, puis une seconde fois car les écouteurs d'événements sont asynchrones.
 // Tout changement sur un contrat ou un véhicule que la requête ne visait pas est journalisé comme effet.
-async function executer(action) {
-  document.body.style.cursor = "wait";
+let occupe = false;
+
+function statut(texte, enCours = false, erreur = false) {
+  const el = $("#statut");
+  el.className = erreur ? "erreur" : "";
+  el.innerHTML = texte ? `${esc(texte)}${enCours ? '<span class="points"></span>' : ""}` : "";
+}
+
+function bloquer(oui, bouton) {
+  occupe = oui;
+  document.body.classList.toggle("occupe", oui);
+  document.querySelectorAll("button, select, input").forEach((el) => (el.disabled = oui));
+  if (oui && bouton) { bouton.dataset.texte = bouton.textContent; bouton.textContent = "En cours"; }
+  document.querySelectorAll("[data-texte]").forEach((b) => { if (!oui) { b.textContent = b.dataset.texte; delete b.dataset.texte; } });
+}
+
+async function executer(action, bouton, libelle = "Envoi de la requête") {
+  if (occupe) return;
+  bloquer(true, bouton);
+  statut(libelle, true);
   touches = new Set();
   const avant = photo();
+  let effets = 0;
   try {
     await action();
+    statut("Attente des effets asynchrones", true);
     await chargerHorloge();
     await charger();
+    afficher();
+    document.querySelectorAll("button, select, input").forEach((el) => (el.disabled = true));
     await pause(800);
     await charger();
     changes.clear();
@@ -245,17 +277,20 @@ async function executer(action) {
       if (avant.get(c.identifier) === c.etat) continue;
       changes.add(c.identifier);
       if (avant.has(c.identifier) && !touches.has(c.identifier))
-        journal("effet", `Contrat de ${prenom(c.clientIdentifier)} sur la ${modele(c.vehiculeIdentifier)} : ${ETATS[c.etat]}`);
+        { journal("effet", `Contrat de ${prenom(c.clientIdentifier)} sur la ${modele(c.vehiculeIdentifier)} : ${ETATS[c.etat]}`); effets++; }
     }
     for (const v of data.vehicules) {
       if (avant.get(v.identifier) === v.etat) continue;
       changes.add(v.identifier);
       if (avant.has(v.identifier) && !touches.has(v.identifier))
-        journal("effet", `La ${v.model} passe ${ETATS[v.etat]}`);
+        { journal("effet", `La ${v.model} passe ${ETATS[v.etat]}`); effets++; }
     }
+    bloquer(false);
     afficher();
-  } finally {
-    document.body.style.cursor = "";
+    statut(effets ? `Terminé, ${effets} effet${effets > 1 ? "s" : ""} asynchrone${effets > 1 ? "s" : ""}` : "Terminé");
+  } catch (e) {
+    bloquer(false);
+    statut("L'API ne répond pas. Vérifiez que le service tourne, puis rechargez la page.", false, true);
   }
 }
 
@@ -418,22 +453,22 @@ document.addEventListener("click", (ev) => {
     const i = Number(b.dataset.etape);
     if (i === 0) ecrireOrigine(aujourdhui);
     ecrireEtape(i + 1);
-    executer(SCENARIO[i].run);
+    executer(SCENARIO[i].run, b, `Étape ${i + 1} en cours`);
   } else if (b.dataset.action) {
-    executer(() => api("POST", `contrats/${b.dataset.id}/${b.dataset.action}`));
+    executer(() => api("POST", `contrats/${b.dataset.id}/${b.dataset.action}`), b);
   } else if (b.dataset.vehicule) {
-    executer(() => api("PATCH", `vehicules/${b.dataset.vehicule}/etat`, { etat: b.dataset.etat }));
+    executer(() => api("PATCH", `vehicules/${b.dataset.vehicule}/etat`, { etat: b.dataset.etat }), b);
   }
 });
 
 $("#form-contrat").addEventListener("submit", (ev) => {
   ev.preventDefault();
   const f = ev.target;
-  executer(() => api("POST", "contrats", { clientIdentifier: f.client.value, vehiculeIdentifier: f.vehicule.value, startDate: f.start.value, endDate: f.end.value }));
+  executer(() => api("POST", "contrats", { clientIdentifier: f.client.value, vehiculeIdentifier: f.vehicule.value, startDate: f.start.value, endDate: f.end.value }), f.querySelector("button"));
 });
-$("#btn-avancer").addEventListener("click", () => executer(() => api("POST", "demo/horloge/avancer?jours=1")));
-$("#btn-retards").addEventListener("click", () => executer(() => api("POST", "demo/retards")));
-$("#btn-reset").addEventListener("click", () => {
+$("#btn-avancer").addEventListener("click", (ev) => executer(() => api("POST", "demo/horloge/avancer?jours=1"), ev.currentTarget));
+$("#btn-retards").addEventListener("click", (ev) => executer(() => api("POST", "demo/retards"), ev.currentTarget, "Traitement des retards"));
+$("#btn-reset").addEventListener("click", (ev) => {
   if (!confirm("Supprimer tous les clients, véhicules et contrats ?")) return;
   executer(async () => {
     await api("POST", "demo/reinitialiser");
@@ -443,14 +478,23 @@ $("#btn-reset").addEventListener("click", () => {
     const f = $("#form-contrat");
     f.start.value = "";
     f.end.value = "";
-  });
+  }, ev.currentTarget, "Suppression des données");
 });
 
 (async () => {
-  await chargerHorloge();
-  await charger();
-  if (!data.clients.length) { ecrireEtape(0); ecrireOrigine(null); }
-  afficher();
+  bloquer(true);
+  statut("Connexion à l'API", true);
+  try {
+    await chargerHorloge();
+    await charger();
+    if (!data.clients.length) { ecrireEtape(0); ecrireOrigine(null); }
+    bloquer(false);
+    afficher();
+    statut("");
+  } catch (e) {
+    bloquer(false);
+    statut("L'API ne répond pas. Vérifiez que le service tourne, puis rechargez la page.", false, true);
+  }
 })();
 </script>
 </body>
