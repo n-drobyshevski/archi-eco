@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Location de véhicules, démo</title>
+<style>
+  body { font: 14px/1.4 system-ui, sans-serif; margin: 16px; color: #111; background: #fff; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 20px 0 6px; }
+  .page { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 24px; }
+  @media (max-width: 900px) { .page { grid-template-columns: 1fr; } }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { border: 1px solid #ccc; padding: 4px 6px; text-align: left; vertical-align: top; }
+  th { background: #f2f2f2; font-weight: 600; }
+  button { font: inherit; padding: 2px 8px; cursor: pointer; }
+  ol { padding-left: 20px; margin: 0; }
+  ol li { margin-bottom: 6px; }
+  .attendu { color: #555; }
+  .muted { color: #666; }
+  .ko { color: #b00020; }
+  .ok { color: #1b6e20; }
+  .change td { background: #fff3b0; }
+  form label { margin-right: 10px; }
+  #journal td { font-family: ui-monospace, monospace; font-size: 12px; }
+  #journal-wrap { max-height: 80vh; overflow: auto; }
+</style>
+</head>
+<body>
+<h1>Location de véhicules, démo de l'API</h1>
+<p>
+  Aujourd'hui pour l'application : <strong id="aujourdhui">?</strong> <span id="decalage" class="muted"></span>
+  <span class="demo-only">
+    <button id="btn-avancer">+1 jour</button>
+    <button id="btn-retards">Lancer le traitement des retards</button>
+    <button id="btn-reset">Vider la base</button>
+  </span>
+  <a href="swagger-ui.html">Swagger</a>
+</p>
+
+<div class="page">
+<main>
+  <h2>Scénario</h2>
+  <ol id="scenario"></ol>
+
+  <h2>Véhicules</h2>
+  <table>
+    <thead><tr><th>Immatriculation</th><th>Véhicule</th><th>Motorisation</th><th>État</th><th></th></tr></thead>
+    <tbody id="vehicules"></tbody>
+  </table>
+
+  <h2>Contrats</h2>
+  <table>
+    <thead><tr><th>Véhicule</th><th>Client</th><th>Du</th><th>Au</th><th>Rendu le</th><th>État</th><th></th></tr></thead>
+    <tbody id="contrats"></tbody>
+  </table>
+
+  <h2>Nouveau contrat</h2>
+  <form id="form-contrat">
+    <label>Client <select name="client"></select></label>
+    <label>Véhicule <select name="vehicule"></select></label>
+    <label>Du <input type="date" name="start" required></label>
+    <label>Au <input type="date" name="end" required></label>
+    <button>Créer</button>
+  </form>
+
+  <h2>Clients</h2>
+  <table>
+    <thead><tr><th>Nom</th><th>Né le</th><th>Permis</th><th>Ville</th></tr></thead>
+    <tbody id="clients"></tbody>
+  </table>
+</main>
+
+<aside>
+  <h2>Journal des requêtes</h2>
+  <div id="journal-wrap">
+    <table id="journal">
+      <thead><tr><th>Requête</th><th>Code</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</aside>
+</div>
+
+<script>
+const API = "api/imt/v1";
+const data = { clients: [], vehicules: [], contrats: [] };
+let aujourdhui = null;
+let modeDemo = false;
+const etatsPrecedents = new Map();
+
+const $ = (sel) => document.querySelector(sel);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Date du jour + n jours, calculée à partir de la date de l'application (qui peut être décalée en démo)
+function jour(n) {
+  const d = new Date(aujourdhui + "T12:00:00Z");
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+async function api(method, path, body, journaliser = true) {
+  const res = await fetch(`${API}/${path}`, {
+    method,
+    headers: body ? { "Content-Type": "application/json" } : {},
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const texte = await res.text();
+  let json = null;
+  try { json = texte ? JSON.parse(texte) : null; } catch (e) { json = null; }
+  if (journaliser) journal(method, path, res.status, json);
+  return { status: res.status, data: json };
+}
+
+function journal(method, path, status, json) {
+  const classe = status < 400 ? "ok" : "ko";
+  let detail = "";
+  if (status >= 400 && json && json.message) detail = `<br><span class="ko">${esc(json.type)} : ${esc(json.message)}</span>`;
+  const ligne = document.createElement("tr");
+  ligne.innerHTML = `<td>${esc(method)} /${esc(path)}${detail}</td><td class="${classe}">${status}</td>`;
+  $("#journal tbody").prepend(ligne);
+}
+
+function nomClient(id) {
+  const c = data.clients.find((x) => x.identifier === id);
+  return c ? `${c.firstname} ${c.lastname}` : id.slice(0, 8);
+}
+function nomVehicule(id) {
+  const v = data.vehicules.find((x) => x.identifier === id);
+  return v ? `${v.brand} ${v.model} (${v.registration})` : id.slice(0, 8);
+}
+
+async function chargerHorloge() {
+  const res = await api("GET", "demo/horloge", null, false);
+  modeDemo = res.status === 200;
+  if (modeDemo) {
+    aujourdhui = res.data.aujourdhui;
+    $("#decalage").textContent = res.data.decalageJours ? `(date réelle + ${res.data.decalageJours} j)` : "";
+  } else {
+    aujourdhui = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris" }).format(new Date());
+  }
+  $("#aujourdhui").textContent = aujourdhui;
+  document.querySelectorAll(".demo-only").forEach((el) => (el.hidden = !modeDemo));
+}
+
+async function rafraichir() {
+  const [clients, vehicules, contrats] = await Promise.all([
+    api("GET", "clients", null, false),
+    api("GET", "vehicules", null, false),
+    api("GET", "contrats", null, false),
+  ]);
+  data.clients = clients.data || [];
+  data.vehicules = (vehicules.data || []).sort((a, b) => a.registration.localeCompare(b.registration));
+  data.contrats = (contrats.data || []).sort((a, b) =>
+    nomVehicule(a.vehiculeIdentifier).localeCompare(nomVehicule(b.vehiculeIdentifier)) || a.startDate.localeCompare(b.startDate));
+  afficher();
+}
+
+// Les écouteurs d'événements sont asynchrones : on relit l'état une seconde fois un peu plus tard
+async function rafraichirDeuxFois() {
+  await rafraichir();
+  await pause(800);
+  await rafraichir();
+}
+
+// Une ligne dont l'état vient de changer reste surlignée quelques secondes
+const changeLe = new Map();
+function classeChangement(id, etat) {
+  const avant = etatsPrecedents.get(id);
+  etatsPrecedents.set(id, etat);
+  if (avant !== undefined && avant !== etat) changeLe.set(id, Date.now());
+  return Date.now() - (changeLe.get(id) || 0) < 4000 ? "change" : "";
+}
+
+function afficher() {
+  $("#vehicules").innerHTML = data.vehicules.map((v) => `
+    <tr class="${classeChangement(v.identifier, v.etat)}">
+      <td>${esc(v.registration)}</td>
+      <td>${esc(v.brand)} ${esc(v.model)}, ${esc(v.color)}</td>
+      <td>${esc(v.motorisation)}</td>
+      <td>${esc(v.etat)}</td>
+      <td>
+        <button data-panne="${v.identifier}" data-etat="EN_PANNE">Panne</button>
+        <button data-panne="${v.identifier}" data-etat="DISPONIBLE">Disponible</button>
+      </td>
+    </tr>`).join("") || `<tr><td colspan="5" class="muted">Aucun véhicule</td></tr>`;
+
+  $("#contrats").innerHTML = data.contrats.map((c) => `
+    <tr class="${classeChangement(c.identifier, c.etat)}">
+      <td>${esc(nomVehicule(c.vehiculeIdentifier))}</td>
+      <td>${esc(nomClient(c.clientIdentifier))}</td>
+      <td>${esc(c.startDate)}</td>
+      <td>${esc(c.endDate)}</td>
+      <td>${esc(c.returnDate)}</td>
+      <td>${esc(c.etat)}</td>
+      <td>
+        <button data-action="demarrer" data-id="${c.identifier}">Démarrer</button>
+        <button data-action="terminer" data-id="${c.identifier}">Terminer</button>
+        <button data-action="annuler" data-id="${c.identifier}">Annuler</button>
+      </td>
+    </tr>`).join("") || `<tr><td colspan="7" class="muted">Aucun contrat</td></tr>`;
+
+  $("#clients").innerHTML = data.clients.map((c) => `
+    <tr>
+      <td>${esc(c.firstname)} ${esc(c.lastname)}</td>
+      <td>${esc(c.birthdate)}</td>
+      <td>${esc(c.licenseNumber)}</td>
+      <td>${esc(c.address && c.address.city)}</td>
+    </tr>`).join("") || `<tr><td colspan="4" class="muted">Aucun client</td></tr>`;
+
+  const form = $("#form-contrat");
+  form.client.innerHTML = data.clients.map((c) => `<option value="${c.identifier}">${esc(c.firstname)} ${esc(c.lastname)}</option>`).join("");
+  form.vehicule.innerHTML = data.vehicules.map((v) => `<option value="${v.identifier}">${esc(v.brand)} ${esc(v.model)} (${esc(v.registration)})</option>`).join("");
+  if (!form.start.value) form.start.value = aujourdhui;
+  if (!form.end.value) form.end.value = jour(2);
+}
+
+// Données et étapes du scénario
+const CLIENTS = [
+  { lastname: "Martin", firstname: "Julie", birthdate: "1990-05-12", licenseNumber: "MARTIN0001",
+    address: { street: "1 rue de la Paix", zipCode: "59000", city: "Lille", country: "France" } },
+  { lastname: "Benali", firstname: "Karim", birthdate: "1985-11-03", licenseNumber: "BENALI0002",
+    address: { street: "12 avenue Paul Langevin", zipCode: "59650", city: "Villeneuve-d'Ascq", country: "France" } },
+];
+const VEHICULES = [
+  { brand: "Peugeot", model: "208", motorisation: "ESSENCE", color: "Blanc", registration: "AB-123-CD", acquisitionDate: "2023-03-01" },
+  { brand: "Renault", model: "Zoe", motorisation: "ELECTRIQUE", color: "Bleu", registration: "EF-456-GH", acquisitionDate: "2024-06-15" },
+  { brand: "Toyota", model: "Yaris", motorisation: "HYBRIDE", color: "Gris", registration: "IJ-789-KL", acquisitionDate: "2022-09-20" },
+];
+
+const client = (permis) => (data.clients.find((c) => c.licenseNumber === permis) || {}).identifier;
+const vehicule = (immat) => (data.vehicules.find((v) => v.registration === immat) || {}).identifier;
+const contrat = (permis, immat, etat) => data.contrats.find((c) =>
+  c.clientIdentifier === client(permis) && c.vehiculeIdentifier === vehicule(immat) && c.etat === etat);
+
+async function creerContrat(permis, immat, debut, fin) {
+  await api("POST", "contrats", {
+    clientIdentifier: client(permis), vehiculeIdentifier: vehicule(immat), startDate: jour(debut), endDate: jour(fin),
+  });
+}
+
+async function actionContrat(c, action) {
+  if (!c) { journal("—", `aucun contrat pour l'action ${action}`, 0, null); return; }
+  await api("POST", `contrats/${c.identifier}/${action}`);
+}
+
+const SCENARIO = [
+  { titre: "Remplir la base : 2 clients, 3 véhicules", attendu: "201 pour chaque création", run: async () => {
+      for (const c of CLIENTS) await api("POST", "clients", c);
+      for (const v of VEHICULES) await api("POST", "vehicules", v);
+  } },
+  { titre: "Julie Martin loue la 208 du jour J à J+2", attendu: "201, contrat EN_ATTENTE",
+    run: () => creerContrat("MARTIN0001", "AB-123-CD", 0, 2) },
+  { titre: "Karim Benali veut la même 208 de J+1 à J+4", attendu: "409, les périodes se chevauchent",
+    run: () => creerContrat("BENALI0002", "AB-123-CD", 1, 4) },
+  { titre: "Contrat sur la Yaris qui finit avant de commencer", attendu: "400, dates incohérentes",
+    run: () => creerContrat("BENALI0002", "IJ-789-KL", 3, 1) },
+  { titre: "Démarrer le contrat de Julie Martin", attendu: "contrat EN_COURS, puis la 208 passe EN_LOCATION (événement)",
+    run: () => actionContrat(contrat("MARTIN0001", "AB-123-CD", "EN_ATTENTE"), "demarrer") },
+  { titre: "Karim Benali réserve la Zoe de J+1 à J+3", attendu: "201, contrat EN_ATTENTE",
+    run: () => creerContrat("BENALI0002", "EF-456-GH", 1, 3) },
+  { titre: "La Zoe tombe en panne", attendu: "204, puis la réservation de la Zoe passe ANNULE (événement)",
+    run: () => api("PATCH", `vehicules/${vehicule("EF-456-GH")}/etat`, { etat: "EN_PANNE" }) },
+  { titre: "Karim Benali réserve la 208 de J+3 à J+5, après la location de Julie", attendu: "201, pas de chevauchement",
+    run: () => creerContrat("BENALI0002", "AB-123-CD", 3, 5) },
+  { titre: "Julie ne rend pas la voiture : avancer de 3 jours et lancer le traitement des retards", demo: true,
+    attendu: "contrat de Julie EN_RETARD, réservation de Karim sur la 208 ANNULE", run: async () => {
+      await api("POST", "demo/horloge/avancer?jours=3");
+      await chargerHorloge();
+      await api("POST", "demo/retards");
+  } },
+  { titre: "Julie rend enfin la 208", attendu: "contrat TERMINE avec la date de retour, la 208 redevient DISPONIBLE",
+    run: () => actionContrat(contrat("MARTIN0001", "AB-123-CD", "EN_RETARD") || contrat("MARTIN0001", "AB-123-CD", "EN_COURS"), "terminer") },
+];
+
+function afficherScenario() {
+  $("#scenario").innerHTML = SCENARIO.map((e, i) => `
+    <li class="${e.demo ? "demo-only" : ""}">
+      <button data-etape="${i}">Lancer</button> ${esc(e.titre)}
+      <br><span class="attendu">Attendu : ${esc(e.attendu)}</span>
+    </li>`).join("");
+}
+
+async function executer(fn) {
+  document.body.style.cursor = "wait";
+  try {
+    await fn();
+    await rafraichirDeuxFois();
+  } finally {
+    document.body.style.cursor = "";
+  }
+}
+
+document.addEventListener("click", (ev) => {
+  const b = ev.target.closest("button");
+  if (!b) return;
+  if (b.dataset.etape) executer(SCENARIO[Number(b.dataset.etape)].run);
+  else if (b.dataset.action) executer(() => api("POST", `contrats/${b.dataset.id}/${b.dataset.action}`));
+  else if (b.dataset.panne) executer(() => api("PATCH", `vehicules/${b.dataset.panne}/etat`, { etat: b.dataset.etat }));
+});
+
+$("#form-contrat").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  const f = ev.target;
+  executer(() => api("POST", "contrats", {
+    clientIdentifier: f.client.value, vehiculeIdentifier: f.vehicule.value, startDate: f.start.value, endDate: f.end.value,
+  }));
+});
+
+$("#btn-avancer").addEventListener("click", () => executer(async () => {
+  await api("POST", "demo/horloge/avancer?jours=1");
+  await chargerHorloge();
+}));
+$("#btn-retards").addEventListener("click", () => executer(() => api("POST", "demo/retards")));
+$("#btn-reset").addEventListener("click", () => {
+  if (!confirm("Supprimer tous les clients, véhicules et contrats ?")) return;
+  executer(async () => {
+    await api("POST", "demo/reinitialiser");
+    etatsPrecedents.clear();
+    changeLe.clear();
+    $("#journal tbody").innerHTML = "";
+    await chargerHorloge();
+    const f = $("#form-contrat");
+    f.start.value = ""; f.end.value = "";
+  });
+});
+
+(async () => {
+  afficherScenario();
+  await chargerHorloge();
+  await rafraichir();
+})();
+</script>
+</body>
+</html>
