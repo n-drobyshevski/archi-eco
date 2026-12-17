@@ -5,101 +5,166 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Location de véhicules, démo</title>
 <style>
-  body { font: 14px/1.4 system-ui, sans-serif; margin: 16px; color: #111; background: #fff; }
-  h1 { font-size: 20px; margin: 0 0 4px; }
-  h2 { font-size: 15px; margin: 20px 0 6px; }
-  .page { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 24px; }
-  @media (max-width: 900px) { .page { grid-template-columns: 1fr; } }
+  body { margin: 0; background: #fff; color: #222; font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .page { padding: 20px 32px 48px; }
+  a { color: #222; }
+  a:hover { color: #555; }
+  h1 { margin: 0; font-size: 16px; }
+  h2 { margin: 0 0 8px; font-size: 14px; }
+  .muted { color: #555; }
+  .done { color: #666; }
+  button { font: inherit; height: 30px; padding: 0 10px; border: 1px solid #bbb; border-radius: 3px; background: #f6f6f6; color: #222; cursor: pointer; }
+  button:hover { border-color: #888; }
+  button.primary { background: #222; border-color: #222; color: #fff; }
+  button.lien { height: auto; padding: 0; border: 0; background: none; color: #555; text-decoration: underline; font-size: 13px; }
+  button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid #222; outline-offset: 2px; }
+  select, input { font: inherit; height: 30px; border: 1px solid #bbb; border-radius: 3px; color: #222; background: #fff; }
+
+  header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px 24px; padding-bottom: 12px; border-bottom: 1px solid #ddd; }
+  header .actions { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; }
+  .colonnes { display: flex; flex-wrap: wrap; gap: 32px 48px; padding-top: 20px; align-items: flex-start; }
+  main { flex: 999 1 640px; min-width: 0; display: flex; flex-direction: column; gap: 32px; }
+  aside { flex: 1 1 340px; max-width: 420px; min-width: 0; display: flex; flex-direction: column; gap: 32px; }
+
+  .defile { overflow-x: auto; }
+  .planning { min-width: 720px; }
+  .ligne { display: grid; grid-template-columns: 200px repeat(10, minmax(0, 1fr)); row-gap: 4px; padding: 8px 0; border-bottom: 1px solid #ddd; }
+  .jours { padding: 0 0 4px; color: #555; }
+  .jours .auj { color: #222; font-weight: 700; }
+  .vehicule { grid-column: 1; }
+  .auj-trait { border-left: 2px solid #222; }
+  .barre { height: 26px; padding: 0 8px; display: flex; align-items: center; white-space: nowrap; overflow: hidden; box-sizing: border-box; position: relative; }
+  .EN_ATTENTE { border: 1px solid #222; background: #fff; }
+  .EN_COURS { background: #e4e4e4; }
+  .EN_RETARD { background: #222; color: #fff; }
+  .TERMINE { background: #f2f2f2; color: #555; }
+  .ANNULE { border: 1px solid #bbb; background: #fff; color: #555; }
+  .depassement { height: 26px; background: repeating-linear-gradient(135deg, #222 0 2px, #fff 2px 6px); position: relative; }
+  .vide { color: #555; padding: 3px 0; }
+
   table { border-collapse: collapse; width: 100%; }
-  th, td { border: 1px solid #ccc; padding: 4px 6px; text-align: left; vertical-align: top; }
-  th { background: #f2f2f2; font-weight: 600; }
-  button { font: inherit; padding: 2px 8px; cursor: pointer; }
-  ol { padding-left: 20px; margin: 0; }
-  ol li { margin-bottom: 6px; }
-  .attendu { color: #555; }
-  .muted { color: #666; }
-  .ko { color: #b00020; }
-  .ok { color: #1b6e20; }
-  .change td { background: #fff3b0; }
-  form label { margin-right: 10px; }
-  #journal td { font-family: ui-monospace, monospace; font-size: 12px; }
-  #journal-wrap { max-height: 80vh; overflow: auto; }
+  th, td { border-bottom: 1px solid #ddd; padding: 6px 12px 6px 0; text-align: left; vertical-align: baseline; }
+  th { font-weight: 600; color: #555; }
+  td button + button { margin-left: 6px; }
+
+  form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; }
+  form label { display: flex; flex-direction: column; gap: 2px; color: #555; }
+
+  ol { margin: 0; padding-left: 22px; }
+  ol li.courante { margin: 6px 0; }
+  ol li.courante button { margin-top: 6px; }
+  .change td, .change .vehicule { background: #f2f2f2; }
 </style>
 </head>
 <body>
-<h1>Location de véhicules, démo de l'API</h1>
-<p>
-  Aujourd'hui pour l'application : <strong id="aujourdhui">?</strong> <span id="decalage" class="muted"></span>
-  <span class="demo-only">
-    <button id="btn-avancer">+1 jour</button>
-    <button id="btn-retards">Lancer le traitement des retards</button>
-    <button id="btn-reset">Vider la base</button>
-  </span>
-  <a href="swagger-ui.html">Swagger</a>
-</p>
-
 <div class="page">
-<main>
-  <h2>Scénario</h2>
-  <ol id="scenario"></ol>
+  <header>
+    <h1>Location de véhicules</h1>
+    <div class="actions">
+      <span>Date du jour dans l'application : <strong id="aujourdhui">…</strong> <span id="decalage" class="muted"></span></span>
+      <button class="demo" id="btn-avancer">Avancer d'un jour</button>
+      <button class="demo" id="btn-retards">Lancer le traitement des retards</button>
+      <a href="swagger-ui.html">Swagger</a>
+    </div>
+  </header>
 
-  <h2>Véhicules</h2>
-  <table>
-    <thead><tr><th>Immatriculation</th><th>Véhicule</th><th>Motorisation</th><th>État</th><th></th></tr></thead>
-    <tbody id="vehicules"></tbody>
-  </table>
+  <div class="colonnes">
+    <main>
+      <section>
+        <h2>Planning</h2>
+        <div class="defile"><div class="planning" id="planning"></div></div>
+      </section>
 
-  <h2>Contrats</h2>
-  <table>
-    <thead><tr><th>Véhicule</th><th>Client</th><th>Du</th><th>Au</th><th>Rendu le</th><th>État</th><th></th></tr></thead>
-    <tbody id="contrats"></tbody>
-  </table>
+      <section>
+        <h2>Contrats</h2>
+        <div class="defile">
+          <table style="min-width: 600px">
+            <thead><tr><th style="width: 26%">Véhicule</th><th style="width: 22%">Client</th><th style="width: 18%">Période</th><th style="width: 14%">État</th><th style="width: 20%"></th></tr></thead>
+            <tbody id="contrats"></tbody>
+          </table>
+        </div>
+      </section>
 
-  <h2>Nouveau contrat</h2>
-  <form id="form-contrat">
-    <label>Client <select name="client"></select></label>
-    <label>Véhicule <select name="vehicule"></select></label>
-    <label>Du <input type="date" name="start" required></label>
-    <label>Au <input type="date" name="end" required></label>
-    <button>Créer</button>
-  </form>
+      <section>
+        <h2>Nouveau contrat</h2>
+        <form id="form-contrat">
+          <label>Client <select name="client"></select></label>
+          <label>Véhicule <select name="vehicule"></select></label>
+          <label>Du <input type="date" name="start" required></label>
+          <label>Au <input type="date" name="end" required></label>
+          <button class="primary">Créer le contrat</button>
+        </form>
+      </section>
 
-  <h2>Clients</h2>
-  <table>
-    <thead><tr><th>Nom</th><th>Né le</th><th>Permis</th><th>Ville</th></tr></thead>
-    <tbody id="clients"></tbody>
-  </table>
-</main>
+      <p class="demo" style="margin: 0"><button id="btn-reset">Supprimer tous les clients, véhicules et contrats</button></p>
+    </main>
 
-<aside>
-  <h2>Journal des requêtes</h2>
-  <div id="journal-wrap">
-    <table id="journal">
-      <thead><tr><th>Requête</th><th>Code</th></tr></thead>
-      <tbody></tbody>
-    </table>
+    <aside>
+      <section>
+        <h2>Scénario</h2>
+        <ol id="scenario"></ol>
+      </section>
+      <section>
+        <h2>Requêtes et effets</h2>
+        <table>
+          <thead><tr><th style="width: 14%">Code</th><th>Requête</th></tr></thead>
+          <tbody id="journal"></tbody>
+        </table>
+      </section>
+    </aside>
   </div>
-</aside>
 </div>
 
 <script>
 const API = "api/imt/v1";
+const JOURS_AVANT = 4, NB_JOURS = 10;
+const ETATS = { EN_ATTENTE: "en attente", EN_COURS: "en cours", EN_RETARD: "en retard", TERMINE: "terminé", ANNULE: "annulé",
+                DISPONIBLE: "disponible", EN_LOCATION: "en location", EN_PANNE: "en panne" };
+const MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+
 const data = { clients: [], vehicules: [], contrats: [] };
 let aujourdhui = null;
+let decalage = 0;
 let modeDemo = false;
-const etatsPrecedents = new Map();
+let etape = lireEtape();
+let origine = lireOrigine();
+let dernierJour = null;
+let touches = new Set();
+const changes = new Set();
 
-const $ = (sel) => document.querySelector(sel);
+const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// Date du jour + n jours, calculée à partir de la date de l'application (qui peut être décalée en démo)
-function jour(n) {
-  const d = new Date(aujourdhui + "T12:00:00Z");
+function lireEtape() { try { return Number(sessionStorage.getItem("etape")) || 0; } catch (e) { return 0; } }
+function ecrireEtape(n) { etape = n; try { sessionStorage.setItem("etape", String(n)); } catch (e) {} }
+function lireOrigine() { try { return sessionStorage.getItem("origine"); } catch (e) { return null; } }
+function ecrireOrigine(d) { origine = d; try { d ? sessionStorage.setItem("origine", d) : sessionStorage.removeItem("origine"); } catch (e) {} }
+// Date affichée dans les titres du scénario : relative au jour où le scénario a commencé
+const jourScenario = (n) => jourMois(jour(n, origine || aujourdhui));
+
+// Dates : toujours relatives à la date du jour de l'application, qui peut être décalée en démo
+function jour(n, base = aujourdhui) {
+  const d = new Date(base + "T12:00:00Z");
   d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
 }
+function ecart(a, b) { return Math.round((new Date(b + "T12:00:00Z") - new Date(a + "T12:00:00Z")) / 86400000); }
+function jourMois(iso) { return Number(iso.slice(8, 10)); }
+function dateCourte(iso) { const [y, m, d] = iso.split("-"); return `${d}/${m}/${y}`; }
+function periode(c) {
+  const m1 = MOIS[Number(c.startDate.slice(5, 7)) - 1], m2 = MOIS[Number(c.endDate.slice(5, 7)) - 1];
+  return m1 === m2 ? `${jourMois(c.startDate)} au ${jourMois(c.endDate)} ${m2}` : `${jourMois(c.startDate)} ${m1} au ${jourMois(c.endDate)} ${m2}`;
+}
 
+const client = (id) => data.clients.find((c) => c.identifier === id);
+const vehicule = (id) => data.vehicules.find((v) => v.identifier === id);
+const nomClient = (id) => { const c = client(id); return c ? `${c.firstname} ${c.lastname}` : "client inconnu"; };
+const prenom = (id) => { const c = client(id); return c ? c.firstname : "?"; };
+const nomVehicule = (id) => { const v = vehicule(id); return v ? `${v.brand} ${v.model}, ${v.registration}` : "véhicule inconnu"; };
+const modele = (id) => { const v = vehicule(id); return v ? v.model : "?"; };
+
+// Appel de l'API, journalisé avec le code HTTP
 async function api(method, path, body, journaliser = true) {
   const res = await fetch(`${API}/${path}`, {
     method,
@@ -109,26 +174,29 @@ async function api(method, path, body, journaliser = true) {
   const texte = await res.text();
   let json = null;
   try { json = texte ? JSON.parse(texte) : null; } catch (e) { json = null; }
-  if (journaliser) journal(method, path, res.status, json);
+  if (journaliser) {
+    const id = path.match(/[0-9a-f-]{36}/);
+    if (id) touches.add(id[0]);
+    if (json && json.identifier) touches.add(json.identifier);
+    journal(String(res.status), `${method} /${path.replace(/[0-9a-f-]{36}/g, "…")}`, res.status >= 400 && json ? json.message : null);
+  }
   return { status: res.status, data: json };
 }
 
-function journal(method, path, status, json) {
-  const classe = status < 400 ? "ok" : "ko";
-  let detail = "";
-  if (status >= 400 && json && json.message) detail = `<br><span class="ko">${esc(json.type)} : ${esc(json.message)}</span>`;
-  const ligne = document.createElement("tr");
-  ligne.innerHTML = `<td>${esc(method)} /${esc(path)}${detail}</td><td class="${classe}">${status}</td>`;
-  $("#journal tbody").prepend(ligne);
+function journal(code, texte, erreur) {
+  const tr = document.createElement("tr");
+  const fort = Number(code) >= 400;
+  const message = erreur ? `<br><span class="muted">${esc(lisible(erreur))}</span>` : "";
+  tr.innerHTML = code === "effet"
+    ? `<td class="muted">effet</td><td class="muted">${esc(texte)}</td>`
+    : `<td>${fort ? "<strong>" + code + "</strong>" : code}</td><td>${esc(texte)}${message}</td>`;
+  $("#journal").prepend(tr);
 }
 
-function nomClient(id) {
-  const c = data.clients.find((x) => x.identifier === id);
-  return c ? `${c.firstname} ${c.lastname}` : id.slice(0, 8);
-}
-function nomVehicule(id) {
-  const v = data.vehicules.find((x) => x.identifier === id);
-  return v ? `${v.brand} ${v.model} (${v.registration})` : id.slice(0, 8);
+// Remplace les identifiants dans les messages d'erreur par le nom du véhicule ou du client
+function lisible(message) {
+  return message.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, (id) =>
+    vehicule(id) ? `${vehicule(id).brand} ${vehicule(id).model}` : client(id) ? nomClient(id) : id);
 }
 
 async function chargerHorloge() {
@@ -136,200 +204,253 @@ async function chargerHorloge() {
   modeDemo = res.status === 200;
   if (modeDemo) {
     aujourdhui = res.data.aujourdhui;
-    $("#decalage").textContent = res.data.decalageJours ? `(date réelle + ${res.data.decalageJours} j)` : "";
+    decalage = res.data.decalageJours;
   } else {
     aujourdhui = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris" }).format(new Date());
+    decalage = 0;
   }
-  $("#aujourdhui").textContent = aujourdhui;
-  document.querySelectorAll(".demo-only").forEach((el) => (el.hidden = !modeDemo));
+  $("#aujourdhui").textContent = dateCourte(aujourdhui);
+  $("#decalage").textContent = decalage ? `(date réelle + ${decalage} jour${decalage > 1 ? "s" : ""})` : "";
+  document.querySelectorAll(".demo").forEach((el) => (el.hidden = !modeDemo));
 }
 
-async function rafraichir() {
-  const [clients, vehicules, contrats] = await Promise.all([
-    api("GET", "clients", null, false),
-    api("GET", "vehicules", null, false),
-    api("GET", "contrats", null, false),
-  ]);
-  data.clients = clients.data || [];
-  data.vehicules = (vehicules.data || []).sort((a, b) => a.registration.localeCompare(b.registration));
-  data.contrats = (contrats.data || []).sort((a, b) =>
-    nomVehicule(a.vehiculeIdentifier).localeCompare(nomVehicule(b.vehiculeIdentifier)) || a.startDate.localeCompare(b.startDate));
-  afficher();
+async function charger() {
+  const [c, v, k] = await Promise.all([api("GET", "clients", null, false), api("GET", "vehicules", null, false), api("GET", "contrats", null, false)]);
+  data.clients = c.data || [];
+  data.vehicules = (v.data || []).sort((a, b) => a.brand.localeCompare(b.brand));
+  data.contrats = (k.data || []).sort((a, b) => nomVehicule(a.vehiculeIdentifier).localeCompare(nomVehicule(b.vehiculeIdentifier)) || a.startDate.localeCompare(b.startDate));
 }
 
-// Les écouteurs d'événements sont asynchrones : on relit l'état une seconde fois un peu plus tard
-async function rafraichirDeuxFois() {
-  await rafraichir();
-  await pause(800);
-  await rafraichir();
+function photo() {
+  const etats = new Map();
+  data.contrats.forEach((c) => etats.set(c.identifier, c.etat));
+  data.vehicules.forEach((v) => etats.set(v.identifier, v.etat));
+  return etats;
 }
 
-// Une ligne dont l'état vient de changer reste surlignée quelques secondes
-const changeLe = new Map();
-function classeChangement(id, etat) {
-  const avant = etatsPrecedents.get(id);
-  etatsPrecedents.set(id, etat);
-  if (avant !== undefined && avant !== etat) changeLe.set(id, Date.now());
-  return Date.now() - (changeLe.get(id) || 0) < 4000 ? "change" : "";
-}
-
-function afficher() {
-  $("#vehicules").innerHTML = data.vehicules.map((v) => `
-    <tr class="${classeChangement(v.identifier, v.etat)}">
-      <td>${esc(v.registration)}</td>
-      <td>${esc(v.brand)} ${esc(v.model)}, ${esc(v.color)}</td>
-      <td>${esc(v.motorisation)}</td>
-      <td>${esc(v.etat)}</td>
-      <td>
-        <button data-panne="${v.identifier}" data-etat="EN_PANNE">Panne</button>
-        <button data-panne="${v.identifier}" data-etat="DISPONIBLE">Disponible</button>
-      </td>
-    </tr>`).join("") || `<tr><td colspan="5" class="muted">Aucun véhicule</td></tr>`;
-
-  $("#contrats").innerHTML = data.contrats.map((c) => `
-    <tr class="${classeChangement(c.identifier, c.etat)}">
-      <td>${esc(nomVehicule(c.vehiculeIdentifier))}</td>
-      <td>${esc(nomClient(c.clientIdentifier))}</td>
-      <td>${esc(c.startDate)}</td>
-      <td>${esc(c.endDate)}</td>
-      <td>${esc(c.returnDate)}</td>
-      <td>${esc(c.etat)}</td>
-      <td>
-        <button data-action="demarrer" data-id="${c.identifier}">Démarrer</button>
-        <button data-action="terminer" data-id="${c.identifier}">Terminer</button>
-        <button data-action="annuler" data-id="${c.identifier}">Annuler</button>
-      </td>
-    </tr>`).join("") || `<tr><td colspan="7" class="muted">Aucun contrat</td></tr>`;
-
-  $("#clients").innerHTML = data.clients.map((c) => `
-    <tr>
-      <td>${esc(c.firstname)} ${esc(c.lastname)}</td>
-      <td>${esc(c.birthdate)}</td>
-      <td>${esc(c.licenseNumber)}</td>
-      <td>${esc(c.address && c.address.city)}</td>
-    </tr>`).join("") || `<tr><td colspan="4" class="muted">Aucun client</td></tr>`;
-
-  const form = $("#form-contrat");
-  form.client.innerHTML = data.clients.map((c) => `<option value="${c.identifier}">${esc(c.firstname)} ${esc(c.lastname)}</option>`).join("");
-  form.vehicule.innerHTML = data.vehicules.map((v) => `<option value="${v.identifier}">${esc(v.brand)} ${esc(v.model)} (${esc(v.registration)})</option>`).join("");
-  if (!form.start.value) form.start.value = aujourdhui;
-  if (!form.end.value) form.end.value = jour(2);
-}
-
-// Données et étapes du scénario
-const CLIENTS = [
-  { lastname: "Martin", firstname: "Julie", birthdate: "1990-05-12", licenseNumber: "MARTIN0001",
-    address: { street: "1 rue de la Paix", zipCode: "59000", city: "Lille", country: "France" } },
-  { lastname: "Benali", firstname: "Karim", birthdate: "1985-11-03", licenseNumber: "BENALI0002",
-    address: { street: "12 avenue Paul Langevin", zipCode: "59650", city: "Villeneuve-d'Ascq", country: "France" } },
-];
-const VEHICULES = [
-  { brand: "Peugeot", model: "208", motorisation: "ESSENCE", color: "Blanc", registration: "AB-123-CD", acquisitionDate: "2023-03-01" },
-  { brand: "Renault", model: "Zoe", motorisation: "ELECTRIQUE", color: "Bleu", registration: "EF-456-GH", acquisitionDate: "2024-06-15" },
-  { brand: "Toyota", model: "Yaris", motorisation: "HYBRIDE", color: "Gris", registration: "IJ-789-KL", acquisitionDate: "2022-09-20" },
-];
-
-const client = (permis) => (data.clients.find((c) => c.licenseNumber === permis) || {}).identifier;
-const vehicule = (immat) => (data.vehicules.find((v) => v.registration === immat) || {}).identifier;
-const contrat = (permis, immat, etat) => data.contrats.find((c) =>
-  c.clientIdentifier === client(permis) && c.vehiculeIdentifier === vehicule(immat) && c.etat === etat);
-
-async function creerContrat(permis, immat, debut, fin) {
-  await api("POST", "contrats", {
-    clientIdentifier: client(permis), vehiculeIdentifier: vehicule(immat), startDate: jour(debut), endDate: jour(fin),
-  });
-}
-
-async function actionContrat(c, action) {
-  if (!c) { journal("—", `aucun contrat pour l'action ${action}`, 0, null); return; }
-  await api("POST", `contrats/${c.identifier}/${action}`);
-}
-
-const SCENARIO = [
-  { titre: "Remplir la base : 2 clients, 3 véhicules", attendu: "201 pour chaque création", run: async () => {
-      for (const c of CLIENTS) await api("POST", "clients", c);
-      for (const v of VEHICULES) await api("POST", "vehicules", v);
-  } },
-  { titre: "Julie Martin loue la 208 du jour J à J+2", attendu: "201, contrat EN_ATTENTE",
-    run: () => creerContrat("MARTIN0001", "AB-123-CD", 0, 2) },
-  { titre: "Karim Benali veut la même 208 de J+1 à J+4", attendu: "409, les périodes se chevauchent",
-    run: () => creerContrat("BENALI0002", "AB-123-CD", 1, 4) },
-  { titre: "Contrat sur la Yaris qui finit avant de commencer", attendu: "400, dates incohérentes",
-    run: () => creerContrat("BENALI0002", "IJ-789-KL", 3, 1) },
-  { titre: "Démarrer le contrat de Julie Martin", attendu: "contrat EN_COURS, puis la 208 passe EN_LOCATION (événement)",
-    run: () => actionContrat(contrat("MARTIN0001", "AB-123-CD", "EN_ATTENTE"), "demarrer") },
-  { titre: "Karim Benali réserve la Zoe de J+1 à J+3", attendu: "201, contrat EN_ATTENTE",
-    run: () => creerContrat("BENALI0002", "EF-456-GH", 1, 3) },
-  { titre: "La Zoe tombe en panne", attendu: "204, puis la réservation de la Zoe passe ANNULE (événement)",
-    run: () => api("PATCH", `vehicules/${vehicule("EF-456-GH")}/etat`, { etat: "EN_PANNE" }) },
-  { titre: "Karim Benali réserve la 208 de J+3 à J+5, après la location de Julie", attendu: "201, pas de chevauchement",
-    run: () => creerContrat("BENALI0002", "AB-123-CD", 3, 5) },
-  { titre: "Julie ne rend pas la voiture : avancer de 3 jours et lancer le traitement des retards", demo: true,
-    attendu: "contrat de Julie EN_RETARD, réservation de Karim sur la 208 ANNULE", run: async () => {
-      await api("POST", "demo/horloge/avancer?jours=3");
-      await chargerHorloge();
-      await api("POST", "demo/retards");
-  } },
-  { titre: "Julie rend enfin la 208", attendu: "contrat TERMINE avec la date de retour, la 208 redevient DISPONIBLE",
-    run: () => actionContrat(contrat("MARTIN0001", "AB-123-CD", "EN_RETARD") || contrat("MARTIN0001", "AB-123-CD", "EN_COURS"), "terminer") },
-];
-
-function afficherScenario() {
-  $("#scenario").innerHTML = SCENARIO.map((e, i) => `
-    <li class="${e.demo ? "demo-only" : ""}">
-      <button data-etape="${i}">Lancer</button> ${esc(e.titre)}
-      <br><span class="attendu">Attendu : ${esc(e.attendu)}</span>
-    </li>`).join("");
-}
-
-async function executer(fn) {
+// Après une action : relit l'état, puis une seconde fois car les écouteurs d'événements sont asynchrones.
+// Tout changement sur un contrat ou un véhicule que la requête ne visait pas est journalisé comme effet.
+async function executer(action) {
   document.body.style.cursor = "wait";
+  touches = new Set();
+  const avant = photo();
   try {
-    await fn();
-    await rafraichirDeuxFois();
+    await action();
+    await chargerHorloge();
+    await charger();
+    await pause(800);
+    await charger();
+    changes.clear();
+    for (const c of data.contrats) {
+      if (avant.get(c.identifier) === c.etat) continue;
+      changes.add(c.identifier);
+      if (avant.has(c.identifier) && !touches.has(c.identifier))
+        journal("effet", `Contrat de ${prenom(c.clientIdentifier)} sur la ${modele(c.vehiculeIdentifier)} : ${ETATS[c.etat]}`);
+    }
+    for (const v of data.vehicules) {
+      if (avant.get(v.identifier) === v.etat) continue;
+      changes.add(v.identifier);
+      if (avant.has(v.identifier) && !touches.has(v.identifier))
+        journal("effet", `La ${v.model} passe ${ETATS[v.etat]}`);
+    }
+    afficher();
   } finally {
     document.body.style.cursor = "";
   }
 }
 
+// Répartit les contrats d'un véhicule sur des lignes sans chevauchement visuel
+function lignes(contrats) {
+  const res = [];
+  for (const c of contrats) {
+    const fin = c.etat === "EN_RETARD" ? aujourdhui : (c.returnDate && c.returnDate > c.endDate ? c.returnDate : c.endDate);
+    let i = res.findIndex((l) => l.fin < c.startDate);
+    if (i < 0) { res.push({ fin: "", items: [] }); i = res.length - 1; }
+    res[i].fin = fin;
+    res[i].items.push(c);
+  }
+  return res;
+}
+
+function afficherPlanning() {
+  const debut = jour(-JOURS_AVANT);
+  const fin = jour(NB_JOURS - JOURS_AVANT - 1);
+  const colonne = (iso) => 2 + ecart(debut, iso);
+  const colAuj = colonne(aujourdhui);
+
+  let html = `<div class="ligne jours"><span></span>`;
+  for (let i = 0; i < NB_JOURS; i++) {
+    const d = jour(i - JOURS_AVANT);
+    const libelle = i === 0 || jourMois(d) === 1 ? `${jourMois(d)} ${MOIS[Number(d.slice(5, 7)) - 1]}` : jourMois(d);
+    html += `<span class="${d === aujourdhui ? "auj" : ""}">${libelle}</span>`;
+  }
+  html += `</div>`;
+
+  for (const v of data.vehicules) {
+    const ls = lignes(data.contrats.filter((c) => c.vehiculeIdentifier === v.identifier && c.endDate >= debut && c.startDate <= fin));
+    const n = Math.max(ls.length, 1);
+    const etat = v.etat === "EN_PANNE" ? `<strong>${ETATS[v.etat]}</strong>` : `<span class="muted">${ETATS[v.etat]}</span>`;
+    const bouton = v.etat === "EN_PANNE"
+      ? `<button class="lien" data-etat="DISPONIBLE" data-vehicule="${v.identifier}">remettre disponible</button>`
+      : `<button class="lien" data-etat="EN_PANNE" data-vehicule="${v.identifier}">déclarer en panne</button>`;
+    html += `<div class="ligne${changes.has(v.identifier) ? " change" : ""}" style="grid-template-rows: repeat(${n}, minmax(26px, auto))">
+      <div class="vehicule" style="grid-row: 1 / ${n + 1}">${esc(v.brand)} ${esc(v.model)}, ${esc(v.registration)}<br>${etat} ${bouton}</div>
+      <div class="auj-trait" style="grid-column: ${colAuj}; grid-row: 1 / ${n + 1}"></div>`;
+    ls.forEach((l, i) => {
+      for (const c of l.items) {
+        const a = Math.max(colonne(c.startDate), 2);
+        const b = Math.min(colonne(c.endDate) + 1, NB_JOURS + 2);
+        if (b > a) html += `<div class="barre ${c.etat}" style="grid-column: ${a} / ${b}; grid-row: ${i + 1}" title="${esc(nomClient(c.clientIdentifier))}, ${periode(c)}">${esc(nomClient(c.clientIdentifier))}, ${ETATS[c.etat]}</div>`;
+        const finReelle = c.etat === "EN_RETARD" ? aujourdhui : c.returnDate;
+        if (finReelle && finReelle > c.endDate) {
+          const a2 = Math.max(colonne(jour(1, c.endDate)), 2);
+          const b2 = Math.min(colonne(finReelle) + 1, NB_JOURS + 2);
+          if (b2 > a2) html += `<div class="depassement" style="grid-column: ${a2} / ${b2}; grid-row: ${i + 1}" title="dépassement"></div>`;
+        }
+      }
+    });
+    html += `</div>`;
+  }
+  if (!data.vehicules.length) html += `<p class="vide">Aucun véhicule. Lancez la première étape du scénario.</p>`;
+  $("#planning").innerHTML = html;
+}
+
+function afficherContrats() {
+  const actions = { EN_ATTENTE: ["demarrer", "annuler"], EN_COURS: ["terminer"], EN_RETARD: ["terminer"] };
+  const libelles = { demarrer: "Démarrer", annuler: "Annuler", terminer: "Terminer" };
+  $("#contrats").innerHTML = data.contrats.map((c) => `
+    <tr class="${changes.has(c.identifier) ? "change" : ""}">
+      <td>${esc(nomVehicule(c.vehiculeIdentifier))}</td>
+      <td>${esc(nomClient(c.clientIdentifier))}</td>
+      <td>${periode(c)}${c.returnDate ? `<br><span class="muted">rendu le ${jourMois(c.returnDate)}</span>` : ""}</td>
+      <td>${c.etat === "EN_RETARD" ? "<strong>en retard</strong>" : `<span class="${c.etat === "ANNULE" || c.etat === "TERMINE" ? "muted" : ""}">${ETATS[c.etat]}</span>`}</td>
+      <td>${(actions[c.etat] || []).map((a) => `<button data-action="${a}" data-id="${c.identifier}">${libelles[a]}</button>`).join("")}</td>
+    </tr>`).join("") || `<tr><td colspan="5" class="muted">Aucun contrat</td></tr>`;
+}
+
+function afficherFormulaire() {
+  const f = $("#form-contrat");
+  const choixClient = f.client.value, choixVehicule = f.vehicule.value;
+  f.client.innerHTML = data.clients.map((c) => `<option value="${c.identifier}">${esc(c.firstname)} ${esc(c.lastname)}</option>`).join("");
+  f.vehicule.innerHTML = data.vehicules.map((v) => `<option value="${v.identifier}">${esc(v.brand)} ${esc(v.model)}, ${esc(v.registration)}</option>`).join("");
+  if (choixClient) f.client.value = choixClient;
+  if (choixVehicule) f.vehicule.value = choixVehicule;
+  if (!f.start.value || dernierJour !== aujourdhui) { f.start.value = jour(1); f.end.value = jour(3); }
+  dernierJour = aujourdhui;
+}
+
+// Scénario de la démo
+const CLIENTS = [
+  { lastname: "Drobyshevski", firstname: "Nicolai", birthdate: "2003-04-14", licenseNumber: "120459100231",
+    address: { street: "Cité Scientifique", zipCode: "59650", city: "Villeneuve-d'Ascq", country: "France" } },
+  { lastname: "Yermolov", firstname: "Romain", birthdate: "2003-09-02", licenseNumber: "120959200417",
+    address: { street: "Cité Scientifique", zipCode: "59650", city: "Villeneuve-d'Ascq", country: "France" } },
+];
+const VEHICULES = [
+  { brand: "Peugeot", model: "208", motorisation: "ESSENCE", color: "Blanc", registration: "GH-482-TK", acquisitionDate: "2023-03-01" },
+  { brand: "Renault", model: "Zoe", motorisation: "ELECTRIQUE", color: "Bleu", registration: "FD-907-RZ", acquisitionDate: "2024-06-15" },
+  { brand: "Toyota", model: "Yaris", motorisation: "HYBRIDE", color: "Gris", registration: "EM-351-BV", acquisitionDate: "2022-09-20" },
+];
+const idClient = (permis) => (data.clients.find((c) => c.licenseNumber === permis) || {}).identifier;
+const idVehicule = (immat) => (data.vehicules.find((v) => v.registration === immat) || {}).identifier;
+const contratDe = (permis, immat, etats) => data.contrats.find((c) =>
+  c.clientIdentifier === idClient(permis) && c.vehiculeIdentifier === idVehicule(immat) && etats.includes(c.etat));
+const NICOLAI = "120459100231", ROMAIN = "120959200417", P208 = "GH-482-TK", ZOE = "FD-907-RZ", YARIS = "EM-351-BV";
+
+const creer = (permis, immat, debut, fin) => api("POST", "contrats", {
+  clientIdentifier: idClient(permis), vehiculeIdentifier: idVehicule(immat), startDate: jour(debut), endDate: jour(fin) });
+async function agir(contrat, action) {
+  if (!contrat) { journal("effet", `aucun contrat à ${action}`); return; }
+  await api("POST", `contrats/${contrat.identifier}/${action}`);
+}
+
+const SCENARIO = [
+  { titre: () => "Créer 2 clients et 3 véhicules", run: async () => {
+      for (const c of CLIENTS) await api("POST", "clients", c);
+      for (const v of VEHICULES) await api("POST", "vehicules", v);
+  } },
+  { titre: () => `Nicolai loue la 208 du ${jourScenario(0)} au ${jourScenario(2)}`,
+    detail: "Le contrat est créé en attente.", run: () => creer(NICOLAI, P208, 0, 2) },
+  { titre: () => "Romain demande la même 208 : refus 409",
+    detail: "Les périodes se chevauchent avec le contrat de Nicolai.", run: () => creer(ROMAIN, P208, 1, 4) },
+  { titre: () => "Contrat avec la fin avant le début : refus 400",
+    detail: "Les dates sont incohérentes, la validation refuse.", run: () => creer(ROMAIN, YARIS, 3, 1) },
+  { titre: () => "Nicolai part avec la 208",
+    detail: "Le contrat passe en cours. Un événement fait passer la 208 en location.",
+    run: () => agir(contratDe(NICOLAI, P208, ["EN_ATTENTE"]), "demarrer") },
+  { titre: () => "Romain réserve la Zoe",
+    detail: "Le contrat est créé en attente.", run: () => creer(ROMAIN, ZOE, 1, 3) },
+  { titre: () => "La Zoe tombe en panne",
+    detail: "Un événement annule les réservations en attente sur la Zoe.",
+    run: () => api("PATCH", `vehicules/${idVehicule(ZOE)}/etat`, { etat: "EN_PANNE" }) },
+  { titre: () => `Romain réserve la 208 du ${jourScenario(3)} au ${jourScenario(5)}`,
+    detail: "Pas de chevauchement : la location de Nicolai finit avant.", run: () => creer(ROMAIN, P208, 3, 5) },
+  { titre: () => "Nicolai ne rend pas la 208", demo: true,
+    detail: "On avance de 3 jours et on lance le traitement des retards. Le contrat de Nicolai doit passer en retard et la réservation de Romain doit être annulée.",
+    run: async () => { await api("POST", "demo/horloge/avancer?jours=3"); await api("POST", "demo/retards"); } },
+  { titre: () => "Nicolai rend la 208",
+    detail: "Le contrat est terminé avec la date de retour. La 208 redevient disponible.",
+    run: () => agir(contratDe(NICOLAI, P208, ["EN_RETARD", "EN_COURS"]), "terminer") },
+];
+
+function afficherScenario() {
+  $("#scenario").innerHTML = SCENARIO.map((e, i) => {
+    if (i < etape) return `<li class="done">${esc(e.titre())}</li>`;
+    if (i > etape) return `<li>${esc(e.titre())}</li>`;
+    const bloque = e.demo && !modeDemo;
+    return `<li class="courante"><strong>${esc(e.titre())}</strong>${e.detail ? "<br>" + esc(e.detail) : ""}<br>
+      ${bloque ? `<span class="muted">Nécessite le profil demo.</span>` : `<button class="primary" data-etape="${i}">Lancer l'étape ${i + 1}</button>`}</li>`;
+  }).join("");
+  if (etape >= SCENARIO.length) $("#scenario").insertAdjacentHTML("beforeend", `<p class="muted" style="margin: 8px 0 0">Scénario terminé.</p>`);
+}
+
+function afficher() {
+  afficherPlanning();
+  afficherContrats();
+  afficherFormulaire();
+  afficherScenario();
+}
+
 document.addEventListener("click", (ev) => {
   const b = ev.target.closest("button");
   if (!b) return;
-  if (b.dataset.etape) executer(SCENARIO[Number(b.dataset.etape)].run);
-  else if (b.dataset.action) executer(() => api("POST", `contrats/${b.dataset.id}/${b.dataset.action}`));
-  else if (b.dataset.panne) executer(() => api("PATCH", `vehicules/${b.dataset.panne}/etat`, { etat: b.dataset.etat }));
+  if (b.dataset.etape) {
+    const i = Number(b.dataset.etape);
+    if (i === 0) ecrireOrigine(aujourdhui);
+    ecrireEtape(i + 1);
+    executer(SCENARIO[i].run);
+  } else if (b.dataset.action) {
+    executer(() => api("POST", `contrats/${b.dataset.id}/${b.dataset.action}`));
+  } else if (b.dataset.vehicule) {
+    executer(() => api("PATCH", `vehicules/${b.dataset.vehicule}/etat`, { etat: b.dataset.etat }));
+  }
 });
 
 $("#form-contrat").addEventListener("submit", (ev) => {
   ev.preventDefault();
   const f = ev.target;
-  executer(() => api("POST", "contrats", {
-    clientIdentifier: f.client.value, vehiculeIdentifier: f.vehicule.value, startDate: f.start.value, endDate: f.end.value,
-  }));
+  executer(() => api("POST", "contrats", { clientIdentifier: f.client.value, vehiculeIdentifier: f.vehicule.value, startDate: f.start.value, endDate: f.end.value }));
 });
-
-$("#btn-avancer").addEventListener("click", () => executer(async () => {
-  await api("POST", "demo/horloge/avancer?jours=1");
-  await chargerHorloge();
-}));
+$("#btn-avancer").addEventListener("click", () => executer(() => api("POST", "demo/horloge/avancer?jours=1")));
 $("#btn-retards").addEventListener("click", () => executer(() => api("POST", "demo/retards")));
 $("#btn-reset").addEventListener("click", () => {
   if (!confirm("Supprimer tous les clients, véhicules et contrats ?")) return;
   executer(async () => {
     await api("POST", "demo/reinitialiser");
-    etatsPrecedents.clear();
-    changeLe.clear();
-    $("#journal tbody").innerHTML = "";
-    await chargerHorloge();
+    ecrireEtape(0);
+    ecrireOrigine(null);
+    $("#journal").innerHTML = "";
     const f = $("#form-contrat");
-    f.start.value = ""; f.end.value = "";
+    f.start.value = "";
+    f.end.value = "";
   });
 });
 
 (async () => {
-  afficherScenario();
   await chargerHorloge();
-  await rafraichir();
+  await charger();
+  if (!data.clients.length) { ecrireEtape(0); ecrireOrigine(null); }
+  afficher();
 })();
 </script>
 </body>
